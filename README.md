@@ -224,11 +224,55 @@ The download pass's failure list only ever holds the Bookmarks URL, because gall
 1. Copy it, and add `base-directory` (for example `<raw>/X/_list/`), the twitter `cookies`, and `output.logfile.path`, as in the filled-in `gallery-dl.conf`.
 2. Run `py -m gallery_dl -c <your copy> https://x.com/i/bookmarks`.
 
+## YouTube clippings (you run this)
+
+A separate script for the Web Clipper's YouTube captures. It reads the same `assmedia.toml`.
+
+```
+py -I <project>\youtube_clips.py --dry-run
+py -I <project>\youtube_clips.py
+```
+
+It takes every note directly in `<vault>\Clippings\` whose `source` is a single YouTube video, and for each one:
+1. **Downloads it** with yt-dlp into `<raw>\YouTube\items\<video_id>\`, as `<video_id>.mp4` and `<video_id>.info.json`.
+   - **Resolution, by a rule:**
+
+     | The video | Resolution |
+     | --- | --- |
+     | Long music: YouTube category `Music` (or the clipping's `kind: music`), 20 minutes or more | up to 1080p |
+     | Everything else, such as short cinematics | native, up to 4K (2160p) |
+
+     A dry run prints each video's category, length and the resolution it gets. `--max-height <N>` replaces the rule for a run, with one cap for every video. The numbers are constants at the top of `assmedia\youtube\clips.py`.
+   - **Codec:** the best stream at that resolution, preferring AV1, then VP9, then H.264, merged with YouTube's AAC audio into mp4.
+   - **The JSON** is yt-dlp's metadata with the stream URLs taken out, because they expire within hours and carry your IP address. Title, channel, description and chapters stay.
+2. **Adds a player** under the clipping's YouTube embed. It's a `file:///` link, like the X and Instagram pages, so `relink` covers it too.
+3. **Adds `type: source` and `video_id`** to the properties, where missing.
+4. **Moves the note** to `<vault>\wiki\sources\YouTube\`, keeping its file name, and adds one line to `wiki\log.md`.
+
+The pages' index is `Bases\YouTube.base`. The script doesn't create it. It finds pages by `video_id`, and its gallery loads each card's picture from YouTube (`i.ytimg.com`), because the script makes no local thumbnails.
+
+**Options and reruns:**
+- **`--dry-run`** prints the format yt-dlp would pick, with its size in bytes and length in seconds, and changes nothing. It still asks YouTube for each video's details.
+- **`--only <video_id or note name>`** handles one clipping.
+- **`--cookies`** signs in with the browser in `[gallery-dl] cookies`, for age-restricted or members-only videos.
+- **Safe to rerun:**
+  - A video already in `items\` isn't downloaded again.
+  - A page already in `wiki\sources\YouTube\` is never overwritten. Its clipping stays where it is.
+  - A failed download leaves the clipping in `Clippings\`.
+- **A video saved by hand** beside a clipping, under the same name, is reported and left alone.
+- **yt-dlp** runs as `py -m yt_dlp`, a separate process without `-I`, so it can sit in your user site-packages. Without a JavaScript runtime ([Deno](https://github.com/yt-dlp/yt-dlp/wiki/EJS)), it warns that YouTube may withhold some formats.
+
+**Is above 1080p worth it?** Measured on 2026-11-15 on one 4K music mix, with VMAF against YouTube's 4K VP9 stream:
+- On a 1080p screen, 1440p scored about 95 and the best 1080p stream about 88, a visible step: fine text stays sharp at 1440p and smears at 1080p.
+- 4K added about 1 point over 1440p on a 1080p screen, and about 2 on a 4K screen, for twice the size.
+- YouTube's HLS and DASH listings of one resolution are the same encode.
+- So the rule keeps 4K for short cinematics, where detail is the point, and caps long music mixes, whose picture is background: that one mix is 14.2 GiB at 4K and 1.7 GiB at 1080p.
+
 ## Setup
 
 Once per machine or user. Why the tool and the instance are kept apart is in [Design.md](Design.md#tool-and-instance).
 
-1. **Install Python 3.11 or later** (3.14 is the tested version), **gallery-dl** (`py -m pip install gallery-dl`; 1.32.19 is the tested version) and **ffmpeg**, for video thumbnails. The tool itself uses only Python's standard library. It starts gallery-dl as a separate process, so gallery-dl can sit in your user site-packages.
+1. **Install Python 3.11 or later** (3.14 is the tested version), **gallery-dl** (`py -m pip install gallery-dl`; 1.32.19 is the tested version) and **ffmpeg**, for video thumbnails. For YouTube clippings, also **yt-dlp** (`py -m pip install yt-dlp`; 2026.10.26 is the tested version). The tool itself uses only Python's standard library. It starts gallery-dl as a separate process, so gallery-dl can sit in your user site-packages.
 2. **Copy `assmedia.example.toml` to `assmedia.toml`,** beside `assmedia.py`, and fill it in:
    - **`[paths]`, all required:**
      - `raw`: where pulled data goes, as `<raw>\<Platform>\items`, `threads` and `thumbs` ([On your disk](#on-your-disk))
