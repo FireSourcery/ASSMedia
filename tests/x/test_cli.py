@@ -395,8 +395,6 @@ class ConceptCommandTests(BuildTestCase):
 
     def test_cli_concepts_apply(self):
         self.two_collection_links()
-        self.xp.core.index_md.parent.mkdir(parents=True, exist_ok=True)
-        self.xp.core.index_md.write_text("# Index\n\n## Entities\n\n## Concepts\n", encoding="utf-8")
         entries = self.root / "c.json"
         entries.write_text(json.dumps({"Pat": {"kind": "person", "sentence": "A person.", "sources": []}}),
                            encoding="utf-8")

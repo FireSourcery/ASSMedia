@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from assmedia.core import fsread
-from assmedia.core.concepts import (EMBED_HEADING, add_index_lines, cmd_concepts_apply, cmd_concepts_plan,
+from assmedia.core.concepts import (EMBED_HEADING, cmd_concepts_apply, cmd_concepts_plan,
                              cmd_vocab, collect_links, concept_index, embed_block, ensure_embed,
                              link_target, render_concept, render_entity, vault_notes)
 from assmedia.core.yamlfm import split
@@ -40,7 +40,7 @@ class ConceptTestCase(unittest.TestCase):
         self.p.domains.mkdir(parents=True)
         for hub in ("AI", "Coding"):
             (self.p.domains / f"{hub}.md").write_text("", encoding="utf-8")
-        self.p.index_md.write_text(INDEX, encoding="utf-8")
+        (self.p.vault / "index.md").write_text(INDEX, encoding="utf-8")  # an index the tool must not touch
 
     def save(self, title, sc, people=(), subjects=(), themes=(), domain=(), description="d",
              caption="cap"):
@@ -118,7 +118,8 @@ class RenderTests(unittest.TestCase):
                               ["Statue unboxing (sideshow)"], ["Coding"], date(2026, 11, 11))
         meta, body = split(text)
         self.assertEqual(list(meta), ["type", "created", "aliases", "domain", "sources", "tags",
-                                      "created_by"])
+                                      "created_by", "description"])
+        self.assertEqual(meta["description"], "Collectable figures and statues.")
         self.assertEqual(meta["type"], "concept")
         self.assertEqual(meta["domain"], ["[[Coding]]"])
         self.assertEqual(meta["sources"], ["[[Statue unboxing (sideshow)]]"])
@@ -132,7 +133,8 @@ class RenderTests(unittest.TestCase):
                              None, date(2026, 11, 11))
         meta, body = split(text)
         self.assertEqual(list(meta), ["type", "created", "aliases", "domain", "url", "sources",
-                                      "tags", "created_by"])
+                                      "tags", "created_by", "description"])
+        self.assertEqual(meta["description"], "A collectibles company.")
         self.assertEqual((meta["type"], meta["url"], meta["tags"]), ("organization", None, ["entity"]))
         self.assertNotIn("## Clippings", body)
         order = [body.index(h) for h in ("# Sideshow", "> [!note] In one sentence", "## Overview",
@@ -269,13 +271,21 @@ class ApplyTests(ConceptTestCase):
         self.assertEqual(note.read_bytes(), before)
         self.assertEqual(self.files(self.p.entities), [])
 
-    def test_index_lines_replace_placeholder(self):
-        self.two_saves(field="themes")
-        self.apply({"P": {"kind": "concept", "sentence": "An idea.", "sources": []}})
-        text = self.p.index_md.read_text(encoding="utf-8")
-        concepts = text.split("## Concepts\n", 1)[1].split("## Synthesis", 1)[0]
-        self.assertEqual(concepts, "- [[P]] — An idea.\n\n")
-        self.assertIn("## Entities\n*None yet. People", text)
+    def test_apply_leaves_index_notes_alone(self):
+        layer = self.make_layer("Coding")
+        layer_index = (layer / "Coding index.md").read_text(encoding="utf-8")
+        self.save("One", "S1", themes=["P"])
+        self.save("Two", "S2", themes=["P"])
+        self.save("Three", "S3", subjects=["Python"], domain=["Coding"])
+        self.save("Four", "S4", subjects=["Python"], domain=["Coding"])
+        write_note(self.p.concepts, "Q", {"type": "concept", "created_by": "claude"}, "# Q\n")
+        self.apply({"P": {"kind": "concept", "sentence": "An idea.", "sources": []},
+                    "Python": {"kind": "tool", "sentence": "A language.", "sources": []},
+                    "Q": {"kind": "concept", "sentence": "Another.", "sources": []}})
+        self.assertTrue((self.p.concepts / "P.md").exists())
+        self.assertTrue((layer / "entities" / "Python.md").exists())
+        self.assertEqual((self.p.vault / "index.md").read_text(encoding="utf-8"), INDEX)
+        self.assertEqual((layer / "Coding index.md").read_text(encoding="utf-8"), layer_index)
 
     def test_vocab(self):
         self.save("One", "S1", people=["P"])
@@ -312,8 +322,6 @@ class ApplyTests(ConceptTestCase):
         self.apply({"Python": {"kind": "tool", "sentence": "A language.", "sources": []}})
         self.assertTrue((layer / "entities" / "Python.md").exists())
         self.assertEqual(self.files(self.p.entities), [])
-        self.assertIn("- [[Python]] — A language.", (layer / "Coding index.md").read_text(encoding="utf-8"))
-        self.assertNotIn("[[Python]]", self.p.index_md.read_text(encoding="utf-8"))
 
     def test_first_domain_without_layer_stays_shared(self):
         self.make_layer("Coding")
@@ -357,12 +365,6 @@ class ApplyTests(ConceptTestCase):
                         "collectibles": {"kind": "concept", "sentence": "s", "sources": []}})
         self.assertEqual(self.files(self.p.concepts), [])
 
-    def test_apply_repairs_missing_index_line(self):
-        self.two_saves(field="themes")
-        write_note(self.p.concepts, "P", {"type": "concept", "created_by": "claude"}, "# P\n")
-        self.apply({"P": {"kind": "concept", "sentence": "An idea.", "sources": []}})
-        self.assertIn("- [[P]] — An idea.", self.p.index_md.read_text(encoding="utf-8"))
-
     def test_apply_source_quotes(self):
         self.two_saves(field="themes")
         self.apply({"P": {"kind": "concept", "sentence": "s",
@@ -383,17 +385,6 @@ class ApplyTests(ConceptTestCase):
             self.apply({"P": {"kind": "concept", "sentence": "s", "sources": [], "aliases": "MF"}})
         with self.assertRaisesRegex(ValueError, "P: sentence"):
             self.apply({"P": {"kind": "concept", "sentence": "two\nlines", "sources": []}})
-
-
-class IndexLineTests(unittest.TestCase):
-    def test_index_lines_skip_existing(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            index = Path(tmp) / "index.md"
-            index.write_text(INDEX, encoding="utf-8")
-            self.assertEqual(add_index_lines(index, "## Entities", ["- [[A]] — a"]), 1)
-            self.assertEqual(add_index_lines(index, "## Entities", ["- [[A]] — a", "- [[B]] — b"]), 1)
-            entities = index.read_text(encoding="utf-8").split("## Entities\n", 1)[1].split("## Concepts")[0]
-            self.assertEqual(entities, "- [[A]] — a\n- [[B]] — b\n\n")
 
 
 if __name__ == "__main__":

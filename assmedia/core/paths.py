@@ -22,7 +22,6 @@ class Paths:
     concepts: Path
     people: Path
     domains: Path
-    index_md: Path
     thumbs_dir: Path
     tagging: Path                 # kept across batches: creator-people.json
     build: Path                   # files used within one batch: export/, concepts/ (plans)

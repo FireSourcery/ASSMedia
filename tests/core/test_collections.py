@@ -17,7 +17,6 @@ INSTAGRAM_BLOCK = (
     '    - file.inFolder("wiki/sources/Instagram")\n    - file.hasLink(this.file)\n'
     "views:\n  - type: cards\n    name: Saves\n    image: note.thumbnail\n    order:\n"
     "      - file.name\n      - description\n```\n")
-INDEX = "# Wiki index\n\n## Entities\n*None yet.*\n\n## Concepts\n*None yet.*\n"
 
 
 class CollectionTestCase(unittest.TestCase):
@@ -31,7 +30,6 @@ class CollectionTestCase(unittest.TestCase):
         self.p = make_paths(root, ffmpeg=root / "none.exe", collections=(self.ig, self.xc))
         self.p.domains.mkdir(parents=True)
         (self.p.domains / "AI.md").write_text("", encoding="utf-8")
-        self.p.index_md.write_text(INDEX, encoding="utf-8")
 
     def save_ig(self, title, sc, **fields):
         make_post_folder(self.p.items, sc, [f"{sc}_01.mp4"], {"description": "ig caption"})

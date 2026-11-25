@@ -10,7 +10,7 @@ A note in <vault>/Clippings/ whose `source` is a YouTube video gets, in this ord
   2. a player under the YouTube embed, pointing at that file as a file:/// URI, like the X and Instagram pages
   3. the properties `type: source` and `video_id`, where missing
   4. a move to <vault>/wiki/sources/YouTube/, keeping its file name
-Then one line goes to <vault>/wiki/log.md. A failed download leaves the note where it was; a page that already
+A failed download leaves the note where it was; a page that already
 exists in wiki/sources/YouTube/ is never overwritten. yt-dlp runs as `<python> -m yt_dlp`, without -I, because
 it's installed in the user site-packages, which -I hides.
 """
@@ -77,13 +77,11 @@ class Dirs:
     items: Path           # <raw>/YouTube/items
     pages: Path           # <vault>/wiki/sources/YouTube
     crawl: Path           # <state>/YouTube/_crawl: yt-dlp's working folder
-    log_md: Path
 
 
 def dirs(cfg: Config) -> Dirs:
     return Dirs(clippings=cfg.vault / "Clippings", items=cfg.raw / FOLDER / "items",
-                pages=cfg.vault / "wiki" / "sources" / FOLDER, crawl=cfg.state / FOLDER / "_crawl",
-                log_md=cfg.vault / "wiki" / "log.md")
+                pages=cfg.vault / "wiki" / "sources" / FOLDER, crawl=cfg.state / FOLDER / "_crawl")
 
 
 def video_id(url: object) -> str | None:
@@ -262,18 +260,6 @@ def file_page(clip: Clip, media: Path, pages: Path) -> Path:
     return dest
 
 
-def log_line(log_md: Path, pages: list[Path], today: date) -> None:
-    if not pages:
-        return
-    links = ", ".join(f"[[{p.stem}]]" for p in pages)
-    noun = "clipping" if len(pages) == 1 else "clippings"
-    line = (f"- {today.isoformat()} — YouTube: {len(pages)} {noun} downloaded to raw/YouTube/items and moved to "
-            f"wiki/sources/YouTube — {links}\n")
-    old = log_md.read_text(encoding="utf-8") if log_md.exists() else ""
-    with log_md.open("a", encoding="utf-8", newline="\n") as fp:
-        fp.write(("" if not old or old.endswith("\n") else "\n") + line)
-
-
 Runner = Callable[[list[str], Path], int]                 # output straight to the console; returns the exit code
 Probe = Callable[[list[str], Path], tuple[int, str]]      # returns the exit code and what it printed
 
@@ -342,8 +328,6 @@ def process(cfg: Config, *, dry_run: bool = False, only: str | None = None, max_
         scrub_info_file(item_dir / f"{clip.video_id}.info.json")
         filed.append(file_page(clip, have, d.pages))
         out(f"  filed: {have} -> {filed[-1]}")
-    if not dry_run:
-        log_line(d.log_md, filed, today or date.today())
     out(f"done: {'would process' if dry_run else 'filed'} {len(clips) - failed if dry_run else len(filed)}, "
         f"failed or skipped {failed}")
     return 1 if failed else 0

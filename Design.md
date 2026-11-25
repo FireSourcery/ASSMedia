@@ -68,8 +68,7 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
 2. **Process (Claude):** in batches of up to about 150:
    - tag each post from its text (for X, a mechanical pass first settles what has an exact answer)
    - write its page and thumbnail
-   - create the entity and concept pages that enough posts link to, with their index lines
-   - add one line to `wiki/log.md`
+   - create the entity and concept pages that enough posts link to, each with a one-line `description`
 3. **Retry (you):** failed downloads and lookups are retried by hand from their failure lists.
 
 **Reading the files:** each command lists the downloads once and reads each JSON file once. Bulk reads of JSON files and vault pages run 16 at a time (`assmedia\core\fsread.py`). On a NAS each file open costs a round trip whatever its size, so that's where the time goes.
@@ -252,11 +251,11 @@ The rules for tagging a post are in [Tagging.md](Tagging.md). In short:
 - **Entity and concept pages** are written by `concepts-apply`, all in one shape. For a creator who counts as a person, `url` is their profile on the platform whose creator map names them, unless the page already has a URL.
 - **What each page gets:**
   - `domain`: the union of the linking pages' domains, unless Claude sets it
-  - an "In one sentence" line, backed only by the linking posts' text
+  - an "In one sentence" line, backed only by the linking posts' text, which is also the page's `description` property
   - an embedded Base view per collection: `## Instagram saves`, then `## X bookmarks` under it
 - **Evidence:** the embedded view is the complete, live list. `## Sources` lists only the posts whose text backs up the page's own text, quoting them.
 - **Existing pages:** pages in `wiki/entities/`, `wiki/concepts/`, the domain folders or `People/` are matched by name or alias and reused, never duplicated. An existing wiki page gets any missing embedded view appended, and its creators' usernames from every platform as aliases. `People/` notes are never edited.
-- **Placement:** where the vault's `CLAUDE.md` puts pages. A page whose first domain has a domain folder goes in `<Domain>/wiki/entities/` or `<Domain>/wiki/concepts/`, with its index line in `<Domain>/wiki/<Domain> index.md`. Otherwise it goes in the shared `wiki/entities/` or `wiki/concepts/`, with its line in `wiki/index.md`.
+- **Placement:** where the vault's `CLAUDE.md` puts pages. A page whose first domain has a domain folder goes in `<Domain>/wiki/entities/` or `<Domain>/wiki/concepts/`. Otherwise it goes in the shared `wiki/entities/` or `wiki/concepts/`. The tool writes no index lines: the vault's Bases list pages by their `description`.
 - **Domains:** only existing hubs in `Domains/`, otherwise `[]`. New domains are proposed, never created.
 
 ### X
@@ -290,7 +289,7 @@ Each platform's Base is filtered to its collection folder, with the same views:
 - **Offline:** `online` is false.
 - **By creator:** grouped by `source_author`.
 
-The tool doesn't write the Base files: each is made once, by hand, with these views. `wiki/index.md` has one Sources line per collection, linking to its Base, instead of a line per page. `wiki/log.md` gets one line per processing pass.
+The tool doesn't write the Base files: each is made once, by hand, with these views. `wiki/index.md` has one Sources line per collection, linking to its Base, instead of a line per page.
 
 **What the vault's rules need to allow,** where they'd say otherwise:
 - **The index:** that one line per collection.

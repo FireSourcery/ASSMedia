@@ -197,7 +197,7 @@ def render_concept(name: str, sentence: str, aliases: list[str], sources,
                    domain: list[str], created: date, embeds=None) -> str:
     props = [("type", "concept"), ("created", created), ("aliases", aliases),
              ("domain", [f"[[{d}]]" for d in domain]), ("sources", _source_links(sources)),
-             ("tags", ["concept"]), ("created_by", "claude")]
+             ("tags", ["concept"]), ("created_by", "claude"), ("description", sentence)]
     body = [f"# {name}", "", "> [!note] In one sentence", f"> {sentence}", "",
             "## Explanation", "", _embeds(embeds),
             "## Connections", "- Related:", "- Contrasts with:", "",
@@ -210,7 +210,7 @@ def render_entity(name: str, kind: str, sentence: str, aliases: list[str], sourc
     props = [("type", kind), ("created", created), ("aliases", aliases),
              ("domain", [f"[[{d}]]" for d in domain]), ("url", url),
              ("sources", _source_links(sources)), ("tags", ["entity"]),
-             ("created_by", "claude")]
+             ("created_by", "claude"), ("description", sentence)]
     body = [f"# {name}", "", "> [!note] In one sentence", f"> {sentence}", "",
             "## Overview",
             "%% Sourced facts only: link the source page next to each claim. Never cite wiki/analyses/. %%",
@@ -218,33 +218,6 @@ def render_entity(name: str, kind: str, sentence: str, aliases: list[str], sourc
             "## Connections", "- Concepts:", "- Related entities:", "",
             "## My take", MY_TAKE_COMMENT, "- ", ""] + _sources_section(sources)
     return dump(props) + "\n" + "\n".join(body) + "\n"
-
-
-def add_index_lines(index_md: Path, heading: str, lines: list[str]) -> int:
-    """Append lines under `heading` in wiki/index.md, dropping its '*None yet' placeholder."""
-    if not lines or not index_md.exists():
-        return 0
-    rows = _read(index_md).replace("\r\n", "\n").split("\n")
-    if heading not in rows:
-        rows += ["", heading, ""]
-    start = rows.index(heading)
-    end = next((i for i in range(start + 1, len(rows)) if rows[i].startswith("## ")), len(rows))
-    section = rows[start + 1:end]
-    existing = "\n".join(section)
-    new = []
-    for line in lines:
-        match = re.search(r"\[\[[^\]]+\]\]", line)
-        if match and match.group(0) not in existing and line not in new:
-            new.append(line)
-    if not new:
-        return 0
-    section = [row for row in section if not row.strip().startswith("*None yet")]
-    while section and not section[-1].strip():
-        section.pop()
-    section += new + [""]
-    rows = rows[:start + 1] + section + rows[end:]
-    index_md.write_text("\n".join(rows), encoding="utf-8", newline="\n")
-    return len(new)
 
 
 def _captions(pairs: list[tuple[Collection, dict]]) -> list[str]:
@@ -285,13 +258,6 @@ def wiki_dirs(p: Paths) -> list[Path]:
     for layer in layers(p).values():
         dirs += [layer / "entities", layer / "concepts"]
     return dirs
-
-
-def _index_for(p: Paths, page: Path) -> Path:
-    for hub, layer in layers(p).items():
-        if page.is_relative_to(layer):
-            return layer / f"{hub} index.md"
-    return p.index_md
 
 
 def _wiki_pages(p: Paths) -> dict[str, Path]:
@@ -416,13 +382,12 @@ def cmd_concepts_apply(p: Paths, file: Path, today: date) -> dict[str, int]:
     links = {name.lower(): pages for name, pages in collect_all(cols).items()}
     linked_by = {c.name: {n.lower() for n in collect_links(c.pages)} for c in cols}
     existing = concept_index(wiki_dirs(p) + [p.people])
-    wiki = _wiki_pages(p)
     clashes = _conflicts(p, entries)
     hubs = hub_names(p.domains)
     creator_maps = _creator_maps(cols)
 
     seen: dict[str, str] = {}
-    planned, repairs = [], []
+    planned = []
     for name, entry in entries.items():
         validate_name(name)
         if name.lower() in seen:
@@ -431,11 +396,7 @@ def cmd_concepts_apply(p: Paths, file: Path, today: date) -> dict[str, int]:
         sources = _check_entry(name, entry)
         sentence = (entry.get("sentence") or "").strip()
         if name.lower() in existing:
-            path = wiki.get(existing[name.lower()].lower())
-            if path is not None and sentence:  # existing wiki page: make sure it has an index line
-                heading = "## Concepts" if path.parent.name == "concepts" else "## Entities"
-                repairs.append((_index_for(p, path), heading, f"- [[{path.stem}]] — {sentence}"))
-            continue  # People/ notes are never touched
+            continue  # an existing page is reused as it is; People/ notes are never touched
         if name.lower() in clashes:
             raise ValueError(f"{name}: a note with this name already exists at {clashes[name.lower()]}")
         kind = entry.get("kind")
@@ -455,26 +416,22 @@ def cmd_concepts_apply(p: Paths, file: Path, today: date) -> dict[str, int]:
         url = entry.get("url") or (users[0][0].profile_url.format(users[0][1]) if users else None)
         planned.append((name, kind, sentence, aliases, sources, domain, url))
 
-    counts = {"created": 0, "embedded": 0, "index_lines": 0}
+    counts = {"created": 0, "embedded": 0}
     layer_dirs = layers(p)
     for name, kind, sentence, aliases, sources, domain, url in planned:
         layer = layer_dirs.get(domain[0]) if domain else None
         root = layer if layer else None
         embeds = [c for c in cols if name.lower() in linked_by[c.name]]
         if kind == "concept":
-            folder, heading = (root / "concepts") if root else p.concepts, "## Concepts"
+            folder = (root / "concepts") if root else p.concepts
             text = render_concept(name, sentence, aliases, sources, domain, today, embeds)
         else:
-            folder, heading = (root / "entities") if root else p.entities, "## Entities"
+            folder = (root / "entities") if root else p.entities
             text = render_entity(name, kind, sentence, aliases, sources, domain, url, today, embeds)
-        index_md = root / f"{domain[0]} index.md" if root else p.index_md
         folder.mkdir(parents=True, exist_ok=True)
         with (folder / f"{name}.md").open("x", encoding="utf-8", newline="\n") as fp:
             fp.write(text)
         counts["created"] += 1
-        counts["index_lines"] += add_index_lines(index_md, heading, [f"- [[{name}]] — {sentence}"])
-    for index_md, heading, line in repairs:
-        counts["index_lines"] += add_index_lines(index_md, heading, [line])
     for path, c in _needs_embed(p, cols):
         path.write_text(ensure_embed(_read(path), c, cols), encoding="utf-8", newline="\n")
         counts["embedded"] += 1

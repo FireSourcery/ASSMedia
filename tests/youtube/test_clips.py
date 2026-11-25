@@ -207,7 +207,7 @@ class ProcessTests(unittest.TestCase):
         return clips.process(self.cfg, python="py", today=date(2026, 11, 15), out=self.lines.append,
                              probe=self.fake_probe, **kw)
 
-    def test_download_embed_move_log(self):
+    def test_download_embed_move(self):
         self.assertEqual(self.process(run=self.fake_ytdlp()), 0)
         page = self.pages / "Some talk.md"
         self.assertFalse(self.note.exists())
@@ -217,10 +217,16 @@ class ProcessTests(unittest.TestCase):
         self.assertIn((self.items / "T2QZpy07j4s.mp4").as_uri(), body)
         info = json.loads((self.items / "T2QZpy07j4s.info.json").read_text(encoding="utf-8"))
         self.assertNotIn("formats", info)
-        log = (self.cfg.vault / "wiki" / "log.md").read_text(encoding="utf-8")
-        self.assertTrue(log.endswith("- 2026-11-15 — YouTube: 1 clipping downloaded to raw/YouTube/items and "
-                                     "moved to wiki/sources/YouTube — [[Some talk]]\n"))
+        self.assertEqual((self.cfg.vault / "wiki" / "log.md").read_text(encoding="utf-8"),
+                         "# Log\n- older line\n")  # the tool writes no log line
         self.assertEqual(len(self.calls), 1)
+
+    def test_no_log_note_created(self):
+        log = self.cfg.vault / "wiki" / "log.md"
+        log.unlink()
+        self.assertEqual(self.process(run=self.fake_ytdlp()), 0)
+        self.assertTrue((self.pages / "Some talk.md").exists())
+        self.assertFalse(log.exists())
 
     def test_dry_run_changes_nothing(self):
         self.assertEqual(self.process(dry_run=True, run=self.fake_ytdlp()), 0)

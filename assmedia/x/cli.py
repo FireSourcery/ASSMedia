@@ -47,7 +47,6 @@ def default_xpaths(cfg: Config) -> XPaths:
         concepts=vault / "wiki" / "concepts",
         people=vault / "People",
         domains=vault / "Domains",
-        index_md=vault / "wiki" / "index.md",
         thumbs_dir=d.thumbs,
         tagging=d.tagging,
         build=d.build,

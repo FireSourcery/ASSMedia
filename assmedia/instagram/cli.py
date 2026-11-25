@@ -29,7 +29,6 @@ def paths(cfg: Config, thumb_mode: str = "external") -> Paths:
         concepts=vault / "wiki" / "concepts",
         people=vault / "People",
         domains=vault / "Domains",
-        index_md=vault / "wiki" / "index.md",
         thumbs_dir=d.thumbs if thumb_mode == "external" else vault / "raw" / "Instagram" / "_thumbs",
         tagging=d.tagging,
         build=d.build,

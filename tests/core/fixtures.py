@@ -71,7 +71,7 @@ def make_paths(root: Path, **overrides):
     vault = root / "vault"
     base = dict(vault=vault, wiki=vault / "wiki", items=root / "items", pages=vault / "pages",
                 entities=vault / "entities", concepts=vault / "concepts", people=vault / "People",
-                domains=vault / "Domains", index_md=vault / "index.md", thumbs_dir=root / "thumbs",
+                domains=vault / "Domains", thumbs_dir=root / "thumbs",
                 tagging=root / "tagging", build=root / "build", ffmpeg=root / "no-ffmpeg.exe", thumb_mode="external",
                 items_url=ITEMS_URL, thumbs_url=THUMBS_URL)
     return Paths(**{**base, **overrides})

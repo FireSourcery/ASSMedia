@@ -20,8 +20,7 @@ class PathsTests(unittest.TestCase):
                          (Path("D:/r/Instagram/items"), Path("D:/r/Instagram/thumbs"), Path("D:/s/Instagram/tagging"),
                           Path("D:/s/Instagram/build")))
         self.assertEqual((p.items_url, p.thumbs_url), ("file:///D:/r/Instagram/items", "file:///D:/r/Instagram/thumbs"))
-        self.assertEqual((p.vault, p.pages, p.index_md),
-                         (Path("D:/v"), Path("D:/v/wiki/sources/Instagram"), Path("D:/v/wiki/index.md")))
+        self.assertEqual((p.vault, p.pages), (Path("D:/v"), Path("D:/v/wiki/sources/Instagram")))
         self.assertEqual(p.ffmpeg, Path("D:/f.exe"))
         self.assertEqual([c.name for c in p.collections], ["Instagram", "X"])
         self.assertEqual(p.collections[1].items, Path("D:/r/X/items"))  # X seen in full, from the one config

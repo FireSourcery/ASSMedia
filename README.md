@@ -55,7 +55,7 @@ Each post gets one page, in `<vault>\wiki\sources\X\` or `<vault>\wiki\sources\I
 How titles are chosen, and how the text and media are laid out, is in [The pages](Design.md#the-pages).
 - **Shared pages:** a person, subject or theme that 2 or more posts link to can get a page of its own, shared by both platforms. It shows every post that links to it as a gallery of cards ([Tags, entities, concepts, domains](Design.md#tags-entities-concepts-domains)).
 - **An index per platform:** an Obsidian Base, `Bases\X Bookmarks.base` or `Bases\Instagram Saves.base`. The tool doesn't create these two files; [The Bases](Design.md#the-bases) lists their views.
-- **The vault's log and index:** each batch adds a line to `wiki\log.md`, and each new shared page gets a line in `wiki\index.md`, or in its domain folder's own index.
+- **Descriptions:** each new shared page gets its one-line sentence as a `description` property, which the vault's Bases list.
 
 **Pages are written once.** Later edits on the platform aren't picked up, and a page that exists is skipped, so your own edits stay.
 
@@ -173,12 +173,9 @@ py -I <project>\assmedia.py <platform> concepts-apply <state>\<Platform>\build\c
 ```
 
 **What `concepts-apply` does:**
-- creates the pages and their index lines
+- creates the pages, each with its sentence as a one-line `description`
 - appends the missing `## Instagram saves` or `## X bookmarks` lists to existing pages
 - adds creators' usernames, from both platforms' creator maps, to the aliases of existing wiki pages; `People/` notes are never touched
-
-**Finally,** add one line to `<vault>\wiki\log.md`:
-`YYYY-MM-DD — added N X bookmarks (<name>) and M concept pages — [[X Bookmarks.base]], [[index]]`, or the same with `Instagram saves` and `[[Instagram Saves.base]]`.
 
 **The files in `build\`** are used only within their batch. Nothing reads them afterwards, so the folder is safe to delete. A later fix goes on the page, not into a build file.
 
@@ -247,7 +244,7 @@ It takes every note directly in `<vault>\Clippings\` whose `source` is a single 
    - **The JSON** is yt-dlp's metadata with the stream URLs taken out, because they expire within hours and carry your IP address. Title, channel, description and chapters stay.
 2. **Adds a player** under the clipping's YouTube embed. It's a `file:///` link, like the X and Instagram pages, so `relink` covers it too.
 3. **Adds `type: source` and `video_id`** to the properties, where missing.
-4. **Moves the note** to `<vault>\wiki\sources\YouTube\`, keeping its file name, and adds one line to `wiki\log.md`.
+4. **Moves the note** to `<vault>\wiki\sources\YouTube\`, keeping its file name.
 
 The pages' index is `Bases\YouTube.base`. The script doesn't create it. It finds pages by `video_id`, and its gallery loads each card's picture from YouTube (`i.ytimg.com`), because the script makes no local thumbnails.
 

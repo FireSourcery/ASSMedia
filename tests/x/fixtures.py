@@ -27,7 +27,7 @@ def make_xpaths(root: Path):
     ig_pages = vault / "wiki" / "sources" / "Instagram"
     core = Paths(vault=vault, wiki=vault / "wiki", items=root / "items", pages=pages,
                  entities=vault / "wiki" / "entities", concepts=vault / "wiki" / "concepts",
-                 people=vault / "People", domains=vault / "Domains", index_md=vault / "wiki" / "index.md",
+                 people=vault / "People", domains=vault / "Domains",
                  thumbs_dir=root / "thumbs", tagging=root / "tagging", build=root / "build",
                  ffmpeg=root / "no-ffmpeg.exe", thumb_mode="external",
                  items_url=(root / "items").as_uri(), thumbs_url=(root / "thumbs").as_uri(),
