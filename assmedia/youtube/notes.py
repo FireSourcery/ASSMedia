@@ -3,14 +3,14 @@
     py -I <project>\\youtube_notes.py [--config <toml>] [--dry-run] [--only <id or note name>] [--max-height N]
                                      [--cookies]
 
-The notes are the ones directly in each [youtube-notes] `notes` folder whose `source` is a single YouTube video,
-such as the Web Clipper's captures. Each one gets, in this order:
+The notes are the ones in each [youtube-notes] `notes` folder, or any of its subfolders except hidden ones, whose
+`source` is a single YouTube video, such as the Web Clipper's captures. Each one gets, in this order:
   1. its video, downloaded by video.fetch into <raw>/YouTube/items/<video_id>/
   2. a player first in its body, right after the frontmatter and before its YouTube embed, linking that file as a
      file:/// URI, like the X and Instagram pages. A player an earlier version put under the embed moves up
   3. the properties `type: source` and `video_id`, where missing
-  4. with [youtube-notes] `pages` set, a move into that folder, keeping its file name. Without it, the note stays
-     where it is
+  4. with [youtube-notes] `pages` set, a move into that folder, keeping its file name, unless it's anywhere in that
+     folder already. Without it, the note stays where it is, subfolder and all
 A failed download leaves the note as it was. A note already in the pages folder is never overwritten. A note that
 already has its player and properties isn't written again.
 
@@ -38,11 +38,23 @@ class Note:
     title: str
 
 
+def _notes_in(folder: Path) -> list[Path]:
+    """Every note in `folder` and its subfolders, by path, leaving out hidden folders (.obsidian, .trash ...)."""
+    if not folder.is_dir():
+        return []
+    return sorted(p for p in folder.rglob("*.md")
+                  if not any(part.startswith(".") for part in p.relative_to(folder).parts[:-1]))
+
+
 def find_notes(folders: list[Path]) -> list[Note]:
-    """Every note directly in the folders whose `source` is a YouTube video, folder by folder, by file name."""
-    found = []
+    """Every note in the folders and their subfolders whose `source` is a YouTube video, folder by folder, by path.
+    A note that two overlapping folders both hold is found once."""
+    found, seen = [], set()
     for folder in folders:
-        for path in sorted(folder.glob("*.md")) if folder.is_dir() else ():
+        for path in _notes_in(folder):
+            if path in seen:
+                continue
+            seen.add(path)
             props = yamlfm.split(path.read_text(encoding="utf-8-sig"))[0]
             vid = video_id(props.get("source"))
             if vid:
@@ -145,6 +157,14 @@ def embedded(text: str, vid: str, media: Path) -> str:
     return place_player(text, vid, player(media))
 
 
+def _shown(path: Path, vault: Path) -> str:
+    """The note as the run's output names it: its path in the vault, so notes in subfolders can be told apart."""
+    try:
+        return path.relative_to(vault).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def _read(path: Path) -> str:
     return path.read_bytes().decode("utf-8-sig")
 
@@ -173,8 +193,9 @@ def process(cfg: Config, *, dry_run: bool = False, only: str | None = None, max_
     counts = {"embedded": 0, "moved": 0, "up to date": 0, "would change": 0}
     failed = 0
     for note in notes:
-        dest = pages / note.path.name if pages is not None and note.path.parent != pages else None
-        out(f"{note.path.name}  [{note.video.video_id}]")
+        stays = pages is None or pages in note.path.parents  # a note anywhere under `pages` is filed already
+        dest = None if stays else pages / note.path.name
+        out(f"{_shown(note.path, cfg.vault)}  [{note.video.video_id}]")
         if (beside := sibling_media(note.path)) is not None:
             out(f"  note: {beside.name} sits beside the note; it's left where it is")
         if dest is not None and dest.exists():

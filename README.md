@@ -234,7 +234,7 @@ py -I <project>\youtube_notes.py
 
 **The notes come first:** you made them, and the script only adds the video. Pulling a YouTube account's saved videos or watch list, where the tool would make the pages itself as it does for X and Instagram, would be a separate feature ([Design.md](Design.md#youtube)).
 
-It takes every note directly in each `[youtube-notes] notes` folder whose `source` is a single YouTube video, and for each one:
+It takes every note in each `[youtube-notes] notes` folder, or in any of its subfolders, whose `source` is a single YouTube video. Hidden folders such as `.trash` are left out, and a note two overlapping folders both hold is taken once. The run names each note by its path in the vault. For each one, it:
 1. **Downloads it** with yt-dlp into `<raw>\YouTube\items\<video_id>\`, as `<video_id>.mp4` and `<video_id>.info.json`.
    - **Resolution, by a rule:**
 
@@ -250,7 +250,7 @@ It takes every note directly in each `[youtube-notes] notes` folder whose `sourc
    - **A player an earlier version put under the embed** moves to the top, its link unchanged. It's recognized by the exact tag the script writes.
    - **A player you made yourself** for the same video, with any other tag, stays where it is, and the note gets no second one.
 3. **Adds `type: source` and `video_id`** to the properties, where missing.
-4. **Moves the note** into `[youtube-notes] pages`, keeping its file name, if that key is set. Without it, the note stays where it is.
+4. **Moves the note** into `[youtube-notes] pages`, keeping its file name, if that key is set. A note from a subfolder lands directly in `pages`, and a note anywhere under `pages` already stays put. Without the key, every note stays where it is, subfolder and all.
 
 The pages' index can be a Base that finds them by `video_id`; the script doesn't create one. Its gallery can load each card's picture from YouTube (`i.ytimg.com`), because the script makes no local thumbnails.
 

@@ -196,6 +196,32 @@ class ProcessTests(unittest.TestCase):
         self.process(dry_run=True, cfg=self.cfg(folders=("YouTube", "Clippings")))
         self.assertEqual(len(self.probes), 2)
 
+    def test_subfolders_are_read_and_embedded_in_place(self):
+        music = self.folder / "Music" / "Mixes"
+        music.mkdir(parents=True)
+        deep = music / "Deep.md"
+        deep.write_text(NOTE.replace("T2QZpy07j4s", "Ien5g8N7NDY"), encoding="utf-8")
+        hidden = self.folder / ".hidden"
+        hidden.mkdir()
+        (hidden / "Skip.md").write_text(NOTE.replace("T2QZpy07j4s", "AH7sKDsFWkg"), encoding="utf-8")
+        self.process(dry_run=True)
+        self.assertEqual(len(self.probes), 2)  # Some talk and Deep; nothing from the hidden folder
+        self.assertIn("YouTube/Music/Mixes/Deep.md  [Ien5g8N7NDY]", self.lines)
+
+    def test_overlapping_folders_find_a_note_once(self):
+        self.process(dry_run=True, cfg=self.cfg(folders=("YouTube", "YouTube")))
+        self.assertEqual(len(self.probes), 1)
+
+    def test_a_note_anywhere_under_pages_stays(self):
+        sub = self.pages / "Music"
+        sub.mkdir(parents=True)
+        inside = sub / "Inside.md"
+        inside.write_text(NOTE, encoding="utf-8")
+        self.note.unlink()
+        self.assertEqual(self.process(self.cfg(pages="wiki/sources/YouTube", folders=("wiki/sources/YouTube",))), 0)
+        self.assertTrue(inside.exists())
+        self.assertIn("<video", inside.read_text(encoding="utf-8"))
+
     def test_only_filters_by_id_or_name(self):
         self.assertEqual(self.process(dry_run=True, only="nope"), 0)
         self.assertEqual(self.calls, [])

@@ -43,5 +43,5 @@ saved = "your_instagram_username"   # whose Saved feed `update` downloads
 # YouTube notes (youtube_notes.py): notes that link a YouTube video get the video downloaded and embedded.
 # Leave the section out and youtube_notes.py says it isn't set up. Folders are relative to the vault.
 [youtube-notes]
-notes = ["Clippings"]            # the folders holding the notes: one folder, or a list
+notes = ["Clippings"]            # the folders holding the notes, subfolders included: one folder, or a list
 # pages = "wiki/sources/YouTube" # move each note here once its video is in; leave out to keep notes in place
