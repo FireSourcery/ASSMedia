@@ -6,7 +6,7 @@ Your X bookmarks and Instagram saves, downloaded to your own disk and filed as p
 - **Tagging rules:** [Tagging.md](Tagging.md)
 - **A new machine or another user:** [Setup](#setup)
 
-Every command is `py -I <project>\assmedia.py <platform> <command>`, with `x` or `instagram` as the platform. `<project>` is this folder. `--config <path>` before the platform picks a config other than `assmedia.toml` beside `assmedia.py`. Below, `<raw>`, `<state>` and `<vault>` are the `[paths]` from that config, and `<Platform>` is `X` or `Instagram`.
+Every command is `py -I <project>\assmedia.py <platform> <command>`, with `x` or `instagram` as the platform, except [YouTube notes](#youtube-notes-you-run-this), which has its own script. `<project>` is this folder. `--config <path>` before the platform picks a config other than `assmedia.toml` beside `assmedia.py`. Below, `<raw>`, `<state>` and `<vault>` are the `[paths]` from that config, and `<Platform>` is `X` or `Instagram`.
 
 ## What it does
 
@@ -39,7 +39,7 @@ Neither folder is tracked by git.
 
 ### In your vault
 
-Each post gets one page, in `<vault>\wiki\sources\X\` or `<vault>\wiki\sources\Instagram\`, named `<title> (<author>)`. From top to bottom, a page holds:
+Each post gets one page, in `<vault>\wiki\sources\X\` or `<vault>\wiki\sources\Instagram\` (the folders `[vault]` sets, [Setup](#setup)), named `<title> (<author>)`. From top to bottom, a page holds:
 1. **Properties:** who posted it and when, when you saved it, its link, its media kind, the people, subjects and themes it's about as `[[links]]`, a one-sentence description, and a thumbnail for the gallery view.
 2. **The media, inline:** each video as a player and each image in place, straight from `<raw>`.
 3. **The text, word for word:** a bookmark's tweet with its thread and the tweet it quotes, or a save's caption.
@@ -53,7 +53,7 @@ Each post gets one page, in `<vault>\wiki\sources\X\` or `<vault>\wiki\sources\I
 ### The pages
 
 How titles are chosen, and how the text and media are laid out, is in [The pages](Design.md#the-pages).
-- **Shared pages:** a person, subject or theme that 2 or more posts link to can get a page of its own, shared by both platforms. It shows every post that links to it as a gallery of cards ([Tags, entities, concepts, domains](Design.md#tags-entities-concepts-domains)).
+- **Shared pages,** with `[wiki]` on: a person, subject or theme that 2 or more posts link to can get a page of its own, shared by both platforms. With `[wiki] lists` on, it shows every post that links to it as a gallery of cards ([Tags, entities, concepts, domains](Design.md#tags-entities-concepts-domains)). This and the other vault integrations are optional ([Setup](#setup)).
 - **An index per platform:** an Obsidian Base, `Bases\X Bookmarks.base` or `Bases\Instagram Saves.base`. The tool doesn't create these two files; [The Bases](Design.md#the-bases) lists their views.
 - **Descriptions:** each new shared page gets its one-line sentence as a `description` property, which the vault's Bases list.
 
@@ -153,6 +153,8 @@ py -I <project>\assmedia.py <platform> concepts-plan <name>
 - writes each page once, and makes the thumbnails; pages that exist are skipped
 - saves the creator mappings to `<state>\<Platform>\tagging\creator-people.json`; a username already mapped keeps its first name
 
+**`concepts-plan` and `concepts-apply` need `[wiki]`;** without it they stop, and a batch ends at `build`. What each step does with `[wiki] lists` and `aliases`, `[people]` and `[domains]` off is in [Setup](#setup).
+
 **What `concepts-plan` writes** to `<state>\<Platform>\build\concepts\<name>.plan.json`. Instagram saves and X bookmarks count together:
 - **`new`:** names linked often enough to get a page (the threshold is in Design.md, "Tags, entities, concepts, domains"), each with `fields`, `suggested_kind` and its linking pages. Each entry in `saves` has its `collection`, `Instagram` or `X`, its `description` and its `caption`.
 - **`conflicts`:** names that clash with an existing vault note. Those get no page; retag the posts or tell the user.
@@ -221,42 +223,49 @@ The download pass's failure list only ever holds the Bookmarks URL, because gall
 1. Copy it, and add `base-directory` (for example `<raw>/X/_list/`), the twitter `cookies`, and `output.logfile.path`, as in the filled-in `gallery-dl.conf`.
 2. Run `py -m gallery_dl -c <your copy> https://x.com/i/bookmarks`.
 
-## YouTube clippings (you run this)
+## YouTube notes (you run this)
 
-A separate script for the Web Clipper's YouTube captures. It reads the same `assmedia.toml`.
+Notes you already have, each linking one YouTube video, such as the Web Clipper's captures: the script downloads each video and embeds it in its note. It's a script of its own, `youtube_notes.py`, and reads the same `assmedia.toml`, its `[youtube-notes]` section saying which notes ([Setup](#setup)).
 
 ```
-py -I <project>\youtube_clips.py --dry-run
-py -I <project>\youtube_clips.py
+py -I <project>\youtube_notes.py --dry-run
+py -I <project>\youtube_notes.py
 ```
 
-It takes every note directly in `<vault>\Clippings\` whose `source` is a single YouTube video, and for each one:
+**The notes come first:** you made them, and the script only adds the video. Pulling a YouTube account's saved videos or watch list, where the tool would make the pages itself as it does for X and Instagram, would be a separate feature ([Design.md](Design.md#youtube)).
+
+It takes every note directly in each `[youtube-notes] notes` folder whose `source` is a single YouTube video, and for each one:
 1. **Downloads it** with yt-dlp into `<raw>\YouTube\items\<video_id>\`, as `<video_id>.mp4` and `<video_id>.info.json`.
    - **Resolution, by a rule:**
 
      | The video | Resolution |
      | --- | --- |
-     | Long music: YouTube category `Music` (or the clipping's `kind: music`), 20 minutes or more | up to 1080p |
+     | Long music: YouTube category `Music` (or the note's `kind: music`), 20 minutes or more | up to 1080p |
      | Everything else, such as short cinematics | native, up to 4K (2160p) |
 
-     A dry run prints each video's category, length and the resolution it gets. `--max-height <N>` replaces the rule for a run, with one cap for every video. The numbers are constants at the top of `assmedia\youtube\clips.py`.
+     A dry run prints each video's category, length and the resolution it gets. `--max-height <N>` replaces the rule for a run, with one cap for every video. The numbers are constants at the top of `assmedia\youtube\video.py`.
    - **Codec:** the best stream at that resolution, preferring AV1, then VP9, then H.264, merged with YouTube's AAC audio into mp4.
    - **The JSON** is yt-dlp's metadata with the stream URLs taken out, because they expire within hours and carry your IP address. Title, channel, description and chapters stay.
-2. **Adds a player** under the clipping's YouTube embed. It's a `file:///` link, like the X and Instagram pages, so `relink` covers it too.
+2. **Embeds a player** first in the note, right after the properties and before its YouTube embed, so the local copy plays first. It's a `<video>` tag with a `file:///` link, like the X and Instagram pages, so `relink` covers it too.
+   - **A player an earlier version put under the embed** moves to the top, its link unchanged. It's recognized by the exact tag the script writes.
+   - **A player you made yourself** for the same video, with any other tag, stays where it is, and the note gets no second one.
 3. **Adds `type: source` and `video_id`** to the properties, where missing.
-4. **Moves the note** to `<vault>\wiki\sources\YouTube\`, keeping its file name.
+4. **Moves the note** into `[youtube-notes] pages`, keeping its file name, if that key is set. Without it, the note stays where it is.
 
-The pages' index is `Bases\YouTube.base`. The script doesn't create it. It finds pages by `video_id`, and its gallery loads each card's picture from YouTube (`i.ytimg.com`), because the script makes no local thumbnails.
+The pages' index can be a Base that finds them by `video_id`; the script doesn't create one. Its gallery can load each card's picture from YouTube (`i.ytimg.com`), because the script makes no local thumbnails.
 
 **Options and reruns:**
 - **`--dry-run`** prints the format yt-dlp would pick, with its size in bytes and length in seconds, and changes nothing. It still asks YouTube for each video's details.
-- **`--only <video_id or note name>`** handles one clipping.
+- **`--only <video_id or note name>`** handles one note.
 - **`--cookies`** signs in with the browser in `[gallery-dl] cookies`, for age-restricted or members-only videos.
 - **Safe to rerun:**
   - A video already in `items\` isn't downloaded again.
-  - A page already in `wiki\sources\YouTube\` is never overwritten. Its clipping stays where it is.
-  - A failed download leaves the clipping in `Clippings\`.
-- **A video saved by hand** beside a clipping, under the same name, is reported and left alone.
+  - A note that already plays its video, and has both properties, isn't written again. A player whose link `relink` moved still counts.
+  - A page already in the `pages` folder is never overwritten. Its note stays where it is.
+  - A failed download leaves the note as it was.
+- **A video saved by hand** beside a note, under the same name, is reported and left alone.
+- **Writing the note:** the script edits the file directly, keeping its line endings. A move writes the new file and removes the old one, outside Obsidian, so wikilinks still resolve by name but a link written with the old folder's path doesn't follow.
+- **Before it runs,** each `notes` folder must exist; a missing one stops the script with one `youtube_notes:` line naming it.
 - **yt-dlp** runs as `py -m yt_dlp`, a separate process without `-I`, so it can sit in your user site-packages. Without a JavaScript runtime ([Deno](https://github.com/yt-dlp/yt-dlp/wiki/EJS)), it warns that YouTube may withhold some formats.
 
 **Is above 1080p worth it?** Measured on 2026-11-15 on one 4K music mix, with VMAF against YouTube's 4K VP9 stream:
@@ -269,7 +278,7 @@ The pages' index is `Bases\YouTube.base`. The script doesn't create it. It finds
 
 Once per machine or user. Why the tool and the instance are kept apart is in [Design.md](Design.md#tool-and-instance).
 
-1. **Install Python 3.11 or later** (3.14 is the tested version), **gallery-dl** (`py -m pip install gallery-dl`; 1.32.19 is the tested version) and **ffmpeg**, for video thumbnails. For YouTube clippings, also **yt-dlp** (`py -m pip install yt-dlp`; 2026.10.26 is the tested version). The tool itself uses only Python's standard library. It starts gallery-dl as a separate process, so gallery-dl can sit in your user site-packages.
+1. **Install Python 3.11 or later** (3.14 is the tested version), **gallery-dl** (`py -m pip install gallery-dl`; 1.32.19 is the tested version) and **ffmpeg**, for video thumbnails. For YouTube notes, also **yt-dlp** (`py -m pip install yt-dlp`; 2026.10.26 is the tested version). The tool itself uses only Python's standard library. It starts gallery-dl as a separate process, so gallery-dl can sit in your user site-packages.
 2. **Copy `assmedia.example.toml` to `assmedia.toml`,** beside `assmedia.py`, and fill it in:
    - **`[paths]`, all required:**
      - `raw`: where pulled data goes, as `<raw>\<Platform>\items`, `threads` and `thumbs` ([On your disk](#on-your-disk))
@@ -279,11 +288,30 @@ Once per machine or user. Why the tool and the instance are kept apart is in [De
 
      Every path is absolute, written with forward slashes (`D:/Media/raw`). `raw` and `state` are made on the first run, while `vault` and `ffmpeg` must exist.
    - **`[gallery-dl] cookies`,** required: the browser you're signed in with (`firefox`, `chrome`, `edge` and so on).
+   - **`[vault] sources`,** optional: the folder each platform's post pages go in, as `<sources>\X\` and `<sources>\Instagram\`. The default is `wiki/sources`.
+   - **The vault integrations,** each optional and separate. A feature is on only when its table is in the config, so delete a table to turn its feature off. With none of them, the tool writes the post pages and nothing else. A key left out takes the default shown, so an empty table works too:
+
+     | Table | Key | Default | What it does |
+     | --- | --- | --- | --- |
+     | **`[wiki]`** | | | Shared entity and concept pages, for names 2 or more posts link to. `concepts-plan` and `concepts-apply` need it |
+     | | `entities` | `wiki/entities` | the folder of entity pages: people, organizations, tools, products, channels |
+     | | `concepts` | `wiki/concepts` | the folder of concept pages |
+     | | `lists` | `true` | each page gets a `## Instagram saves` and `## X bookmarks` list of its posts, as an embedded Base. Turn it off if your vault lists them another way |
+     | | `aliases` | `true` | creators' usernames become aliases of their pages |
+     | **`[people]`** | `folder` | `People` | People notes, matched by name and alias so no wiki page duplicates one. They're never edited. Without it, a name that matches a people note is still never given a page: it's reported as a clash, like any note in the vault |
+     | **`[domains]`** | `hubs` | `Domains` | The folder of domain hubs, which each page's `domain` property links. A hub may be named `Motor.md` or `Motor.domain.md`, and tagged either way. The folder's own note (`Domains.md`) and notes whose `type` isn't `domain` aren't hubs. Without it, pages get no domains |
+     | | `folders` | `true` | a page whose first domain has a folder `<vault>\<Domain>\wiki\` goes in its `entities\` or `concepts\` |
+
+     The docs write these folders by their defaults: `wiki/sources/X` means `<sources>/X`.
    - **`[x]`,** one section per platform you use. Leave one out, and its commands say the platform isn't set up.
      - `own`: your own X usernames, without `@`, never tagged as a creator. It can be left out.
    - **`[instagram]`:**
      - `saved`: whose Saved feed `update` downloads. Without it, `update` refuses.
-   - **Errors:** a missing key, a relative path, a missing vault or ffmpeg, or a platform with no section each stop the command with one `assmedia:` line naming the problem.
+   - **`[youtube-notes]`,** only for `youtube_notes.py` ([YouTube notes](#youtube-notes-you-run-this)). Without it, the script says it isn't set up.
+     - `notes`, required: the folders holding the notes, relative to `vault`. One folder, or a list.
+     - `pages`, optional: the folder each note moves into once its video is in. Without it, notes stay where they are.
+   - **Folders inside the vault** (`[vault]`, the integrations, `[youtube-notes]`) are relative, with forward slashes and no `..`.
+   - **Errors:** a missing key, a relative path in `[paths]`, an absolute one inside the vault, an unknown key in `[vault]` or an integration table, a switch that isn't `true` or `false`, a missing vault or ffmpeg, or a platform with no section each stop the command with one `assmedia:` line naming the problem.
    - **Encoding:** the file is UTF-8. PowerShell 5's `>` writes UTF-16, which the tool names as the problem.
 3. **First download:** `assmedia.py <platform> update --full`, then process in batches as in section 2, "Process".
 

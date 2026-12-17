@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from assmedia.core.tags import canonical_domains, canonicalize, hub_names, load_tags, validate_name
+from assmedia.core.tags import canonical_domains, canonicalize, domain_name, hub_names, load_tags, validate_name
 
 
 class ValidateNameTests(unittest.TestCase):
@@ -86,6 +86,28 @@ class DomainTests(unittest.TestCase):
     def test_canonical_domains_rejects_unknown(self):
         with self.assertRaisesRegex(ValueError, "Cooking"):
             canonical_domains(["Cooking"], hub_names(self.domains))
+
+    def test_dot_domain_hubs_answer_to_their_domain_name(self):
+        hubs = Path(self._tmp.name) / "Meta" / "Domains"
+        hubs.mkdir(parents=True)
+        (hubs / "Motor.domain.md").write_text("---\ntype: domain\n---\n", encoding="utf-8")
+        (hubs / "Gaming.domain.md").write_text("", encoding="utf-8")
+        found = hub_names(hubs)
+        self.assertEqual(canonical_domains(["motor", "Motor.domain", "Motor"], found), ["Motor.domain"])
+        self.assertEqual(canonical_domains(["Gaming", "Motor.domain"], found), ["Gaming.domain", "Motor.domain"])
+        with self.assertRaisesRegex(ValueError, r"existing: Gaming, Motor"):
+            canonical_domains(["Cooking"], found)
+        self.assertEqual(domain_name("Motor.domain"), "Motor")
+        self.assertEqual(domain_name("Motor"), "Motor")
+
+    def test_folder_note_and_other_types_are_not_hubs(self):
+        (self.domains / f"{self.domains.name}.md").write_text("---\ntype: dashboard\n---\n", encoding="utf-8")
+        (self.domains / "Readme.md").write_text("---\ntype: note\n---\n", encoding="utf-8")
+        self.assertEqual(sorted(hub_names(self.domains).values()), ["AI", "Coding"])
+
+    def test_no_domains_means_no_domain_links(self):
+        self.assertIsNone(hub_names(None))
+        self.assertEqual(canonical_domains(["Anything"], None), [])
 
 
 if __name__ == "__main__":

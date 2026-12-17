@@ -66,6 +66,17 @@ class EntryTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("would change 1 links in 1 pages", out)
 
+    def test_concepts_commands_need_wiki(self):
+        for platform in ("x", "instagram"):
+            code, _, err = self.run_main(["--config", self.toml(), platform, "concepts-plan", "t"])
+            self.assertEqual(code, 2, platform)
+            self.assertIn("[wiki] isn't set up", err)
+
+    def test_post_pages_need_no_integration(self):
+        code, out, _ = self.run_main(["--config", self.toml(), "instagram", "vocab"])
+        self.assertEqual(code, 0)
+        self.assertIn('"domains": []', out)
+
     def test_unknown_platform_shows_usage(self):
         code, _, err = self.run_main(["tiktok", "pending"])
         self.assertEqual(code, 2)

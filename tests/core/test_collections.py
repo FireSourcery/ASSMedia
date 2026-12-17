@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+from assmedia.core.config import VaultFolders
 from assmedia.core.paths import Paths, collections
 from assmedia.core.collection import collections_of, instagram, x
 from assmedia.core.concepts import cmd_concepts_apply, cmd_concepts_plan, cmd_vocab, embed_block, ensure_embed
@@ -195,6 +196,14 @@ class VaultOnlyXTests(CollectionTestCase):
         self.assertEqual((ig.name, ig.items, ig.creators),
                          ("Instagram", Path("D:/r/Instagram/items"), Path("D:/s/Instagram/tagging/creator-people.json")))
         self.assertEqual((xc.name, xc.pages, xc.items), ("X", Path("D:/v/wiki/sources/X"), Path("D:/r/X/items")))
+
+    def test_collections_follow_the_vault_table(self):
+        cfg = config_with(vault="D:/v", folders=VaultFolders(sources="Knowledge/wiki/sources"))
+        ig, xc = collections(cfg)
+        self.assertEqual((ig.pages, ig.folder), (Path("D:/v/Knowledge/wiki/sources/Instagram"),
+                                                 "Knowledge/wiki/sources/Instagram"))
+        self.assertEqual((xc.pages, xc.folder), (Path("D:/v/Knowledge/wiki/sources/X"), "Knowledge/wiki/sources/X"))
+        self.assertIn('file.inFolder("Knowledge/wiki/sources/X")', embed_block(xc))
 
     def test_unconfigured_instagram_is_pages_only(self):
         ig, xc = collections(config_with(vault="D:/v", instagram=None))

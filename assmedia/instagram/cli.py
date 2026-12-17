@@ -7,8 +7,9 @@ from datetime import date
 from pathlib import Path
 
 from assmedia.core.config import Config, dirs
-from assmedia.core.concepts import cmd_concepts_apply, cmd_concepts_plan, cmd_vocab
-from assmedia.core.paths import Paths, build_index, clean_names, collections, page_index, taken_names, write_new
+from assmedia.core.concepts import WIKI_COMMANDS, cmd_concepts_apply, cmd_concepts_plan, cmd_vocab, wiki_missing
+from assmedia.core.paths import (Paths, build_index, clean_names, collections, page_index, taken_names, vault_layout,
+                                  write_new)
 
 from .page import caption_block, choose_title, legacy_body_lines, media_block, render_page, thumb_ref
 from .post import Post, scan_items
@@ -19,17 +20,11 @@ from assmedia.core.thumbs import ThumbError
 
 def paths(cfg: Config, thumb_mode: str = "external") -> Paths:
     """Every Instagram path from the instance config: items and thumbnails under raw, the rest under state."""
-    d, vault, ig = dirs(cfg, "instagram"), cfg.vault, cfg.instagram
+    d = dirs(cfg, "instagram")
     return Paths(
-        vault=vault,
-        wiki=vault / "wiki",
+        **vault_layout(cfg, "instagram"),
         items=d.items,
-        pages=vault / "wiki" / "sources" / "Instagram",
-        entities=vault / "wiki" / "entities",
-        concepts=vault / "wiki" / "concepts",
-        people=vault / "People",
-        domains=vault / "Domains",
-        thumbs_dir=d.thumbs if thumb_mode == "external" else vault / "raw" / "Instagram" / "_thumbs",
+        thumbs_dir=d.thumbs if thumb_mode == "external" else cfg.vault / "raw" / "Instagram" / "_thumbs",
         tagging=d.tagging,
         build=d.build,
         ffmpeg=cfg.ffmpeg,
@@ -223,9 +218,13 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str], config: Config) -> int:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = _parser().parse_args(argv)
     p = paths(config, args.thumb_mode)
+    if args.command in WIKI_COMMANDS and (why := wiki_missing(p)):
+        print(f"assmedia: {why}", file=sys.stderr)
+        return 2
     if args.command == "pending":
         todo, incomplete = pending(p)
         print(f"{len(todo)} pending, {len(incomplete)} incomplete: {', '.join(incomplete) or '-'}")

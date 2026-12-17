@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from assmedia.core.config import (PLATFORMS, default_config_path, dirs, load_config, problems,
-                                    split_config_arg)
+from assmedia.core.config import (PLATFORMS, DomainSettings, PeopleSettings, VaultFolders, WikiSettings,
+                                    default_config_path, dirs, load_config, problems, split_config_arg)
 
 ROOT = Path(__file__).resolve().parents[2]
 X_SECTION = '[x]\nown = ["Me", "other"]\n'
@@ -89,6 +89,107 @@ class LoadTests(ConfigTestCase):
     def test_saved_account_must_be_text(self):
         with self.assertRaisesRegex(ValueError, r"instagram\.saved"):
             load_config(self.write(SAMPLE.replace('saved = "me"', 'saved = ""')))
+
+
+def table(name: str, **values) -> str:
+    """A TOML table to append to SAMPLE; each value is a str, a bool or a list of str (strings as literals)."""
+    def lit(v):
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        return "[" + ", ".join(f"'{s}'" for s in v) + "]" if isinstance(v, list) else f"'{v}'"
+    return f"\n[{name}]\n" + "".join(f"{k} = {lit(v)}\n" for k, v in values.items())
+
+
+class VaultFolderTests(ConfigTestCase):
+    def test_defaults_when_no_table(self):
+        cfg = load_config(self.write(SAMPLE))
+        self.assertEqual(cfg.folders, VaultFolders())
+        self.assertEqual(cfg.in_vault(cfg.folders.sources), Path("D:/v/wiki/sources"))
+
+    def test_table_sets_sources(self):
+        cfg = load_config(self.write(SAMPLE + table("vault", sources="Knowledge/wiki/sources/")))
+        self.assertEqual(cfg.folders.sources, "Knowledge/wiki/sources")  # the trailing slash goes
+
+    def test_folder_must_sit_inside_the_vault(self):
+        for value in ("D:/elsewhere", "/abs", "../up", "wiki/../../up", "wiki\\sources", ""):
+            with self.assertRaisesRegex(ValueError, r"vault\.sources", msg=value):
+                load_config(self.write(SAMPLE + table("vault", sources=value)))
+
+    def test_unknown_key_is_named(self):
+        with self.assertRaisesRegex(ValueError, r"vault\.source\b"):
+            load_config(self.write(SAMPLE + table("vault", source="x")))
+        with self.assertRaisesRegex(ValueError, r"vault\.entities\b"):  # moved to [wiki]
+            load_config(self.write(SAMPLE + table("vault", entities="x")))
+
+
+class IntegrationTests(ConfigTestCase):
+    """[wiki], [people] and [domains]: each vault integration is on only when its table is there."""
+
+    def test_all_off_without_tables(self):
+        cfg = load_config(self.write(SAMPLE))
+        self.assertEqual((cfg.wiki, cfg.people, cfg.domains), (None, None, None))
+
+    def test_empty_tables_take_the_defaults(self):
+        cfg = load_config(self.write(SAMPLE + "\n[wiki]\n[people]\n[domains]\n"))
+        self.assertEqual(cfg.wiki, WikiSettings())
+        self.assertEqual((cfg.wiki.entities, cfg.wiki.concepts, cfg.wiki.lists, cfg.wiki.aliases),
+                         ("wiki/entities", "wiki/concepts", True, True))
+        self.assertEqual(cfg.people, PeopleSettings(folder="People"))
+        self.assertEqual(cfg.domains, DomainSettings(hubs="Domains", folders=True))
+
+    def test_each_key_is_read(self):
+        cfg = load_config(self.write(
+            SAMPLE + table("wiki", entities="K/wiki/entities", concepts="K/wiki/concepts", lists=False, aliases=False)
+            + table("people", folder="Folk") + table("domains", hubs="Meta/Domains", folders=False)))
+        self.assertEqual(cfg.wiki, WikiSettings("K/wiki/entities", "K/wiki/concepts", False, False))
+        self.assertEqual(cfg.people.folder, "Folk")
+        self.assertEqual(cfg.domains, DomainSettings("Meta/Domains", False))
+
+    def test_switches_must_be_true_or_false(self):
+        with self.assertRaisesRegex(ValueError, r"wiki\.lists must be true or false"):
+            load_config(self.write(SAMPLE + table("wiki", lists="no")))
+
+    def test_folders_must_sit_inside_the_vault(self):
+        with self.assertRaisesRegex(ValueError, r"people\.folder"):
+            load_config(self.write(SAMPLE + table("people", folder="D:/People")))
+        with self.assertRaisesRegex(ValueError, r"domains\.hubs"):
+            load_config(self.write(SAMPLE + table("domains", hubs="../Domains")))
+
+    def test_unknown_key_is_named(self):
+        with self.assertRaisesRegex(ValueError, r"domains\.hub\b"):
+            load_config(self.write(SAMPLE + table("domains", hub="Domains")))
+
+
+class YouTubeNotesTests(ConfigTestCase):
+    def test_not_set_up_without_table(self):
+        self.assertIsNone(load_config(self.write(SAMPLE)).youtube_notes)
+
+    def test_one_folder_or_a_list(self):
+        one = load_config(self.write(SAMPLE + table("youtube-notes", notes="YouTube"))).youtube_notes
+        self.assertEqual((one.notes, one.pages), (("YouTube",), None))
+        two = load_config(self.write(SAMPLE + table("youtube-notes", notes=["Clippings", "YouTube"],
+                                                    pages="wiki/sources/YouTube"))).youtube_notes
+        self.assertEqual((two.notes, two.pages), (("Clippings", "YouTube"), "wiki/sources/YouTube"))
+
+    def test_notes_required_and_inside_the_vault(self):
+        with self.assertRaisesRegex(ValueError, r"youtube-notes\.notes is missing"):
+            load_config(self.write(SAMPLE + table("youtube-notes", pages="x")))
+        with self.assertRaisesRegex(ValueError, r"youtube-notes\.notes"):
+            load_config(self.write(SAMPLE + table("youtube-notes", notes=["D:/YouTube"])))
+        with self.assertRaisesRegex(ValueError, r"youtube-notes\.pages"):
+            load_config(self.write(SAMPLE + table("youtube-notes", notes="a", pages="../b")))
+
+    def test_missing_notes_folder_is_a_problem(self):
+        vault = self.tmp / "vault"
+        (vault / "YouTube").mkdir(parents=True)
+        ffmpeg = self.tmp / "ffmpeg.exe"
+        ffmpeg.write_bytes(b"")
+        text = (SAMPLE.replace('vault = "D:/v"', f'vault = "{vault.as_posix()}"')
+                .replace('ffmpeg = "D:/tools/ffmpeg.exe"', f'ffmpeg = "{ffmpeg.as_posix()}"'))
+        ok = load_config(self.write(text + table("youtube-notes", notes="YouTube")))
+        self.assertEqual(problems(ok, "youtube-notes"), [])
+        bad = load_config(self.write(text + table("youtube-notes", notes=["YouTube", "Clippings"])))
+        self.assertEqual(problems(bad, "youtube-notes"), [f"youtube-notes.notes: no folder at {vault / 'Clippings'}"])
 
 
 class DirsTests(ConfigTestCase):

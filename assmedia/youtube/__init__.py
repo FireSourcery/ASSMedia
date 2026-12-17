@@ -1,1 +1,2 @@
-"""YouTube clippings: download the video behind each Web Clipper capture and file the clipping in the wiki."""
+"""YouTube: video.py downloads one video, for every YouTube feature; notes.py is YouTube notes, the videos that
+notes in the vault link."""

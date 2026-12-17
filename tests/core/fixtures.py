@@ -2,18 +2,28 @@
 import json
 from pathlib import Path
 
-from assmedia.core.config import Config, InstagramSettings, XSettings
+from assmedia.core.config import (Config, DomainSettings, InstagramSettings, PeopleSettings, VaultFolders,
+                                  WikiSettings, XSettings, YouTubeNotesSettings)
 
 _UNSET = object()
 
 
 def config_with(raw="D:/m/raw", state="D:/m/state", vault="D:/v", ffmpeg="D:/tools/ffmpeg.exe",
-                cookies="firefox", x=_UNSET, instagram=_UNSET) -> Config:
-    """A Config with no file behind it: both platforms set up; pass x=None or instagram=None for no section."""
+                cookies="firefox", x=_UNSET, instagram=_UNSET, folders: VaultFolders | None = None,
+                wiki=_UNSET, people=_UNSET, domains=_UNSET,
+                youtube_notes: YouTubeNotesSettings | None = None) -> Config:
+    """A Config with no file behind it: both platforms and every vault integration set up, with their defaults.
+    Pass x=None, instagram=None, wiki=None, people=None or domains=None for no section. `folders` is the [vault]
+    table (the default when left out), `youtube_notes` the [youtube-notes] one."""
     return Config(raw=Path(raw), state=Path(state), vault=Path(vault), ffmpeg=Path(ffmpeg), cookies=cookies,
                   x=XSettings(own_accounts=frozenset({"me"})) if x is _UNSET else x,
                   instagram=(InstagramSettings(saved_account="me")
-                             if instagram is _UNSET else instagram))
+                             if instagram is _UNSET else instagram),
+                  folders=folders or VaultFolders(),
+                  wiki=WikiSettings() if wiki is _UNSET else wiki,
+                  people=PeopleSettings() if people is _UNSET else people,
+                  domains=DomainSettings() if domains is _UNSET else domains,
+                  youtube_notes=youtube_notes)
 
 
 def write_note(folder: Path, name: str, props: dict, body: str = "") -> Path:

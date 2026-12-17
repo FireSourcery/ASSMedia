@@ -17,8 +17,8 @@ from pathlib import Path
 
 from assmedia.core import fsread
 from assmedia.core.collection import collections_of
-from assmedia.core.concepts import LINK_FIELDS, _as_list, _pages_in, _save_pages, link_target, wiki_dirs
-from assmedia.core.tags import hub_names
+from assmedia.core.concepts import LINK_FIELDS, _as_list, _pages_in, _save_pages, link_target, name_dirs
+from assmedia.core.tags import domain_name, hub_names
 from assmedia.core.yamlfm import split
 
 ROLES = ("creator_person", "quoted_person", "source_person")
@@ -111,7 +111,7 @@ def load_history(xp) -> History:
     names: dict[str, tuple[str, str, bool]] = {}
     for key, counts in fields_of.items():
         names[key] = (spelling[key], counts.most_common(1)[0][0], True)
-    wiki = list(_pages_in(wiki_dirs(core) + [core.people]).values())
+    wiki = list(_pages_in(name_dirs(core)).values())
     for md, text in zip(wiki, fsread.read_all(wiki)):
         meta = split(text)[0]
         key = norm(md.stem)
@@ -122,7 +122,8 @@ def load_history(xp) -> History:
         for alias in _as_list(meta.get("aliases")):
             names.setdefault(norm(str(alias)), entry)
     return History(creators=creators, unmapped=unmapped, names=names,
-                   hubs={h.lower() for h in hub_names(core.domains).values()}, own=frozenset(xp.own_accounts))
+                   hubs={n.lower() for h in (hub_names(core.domains) or {}).values() for n in (h, domain_name(h))},
+                   own=frozenset(xp.own_accounts))
 
 
 def role_accounts(row: dict) -> dict[str, str | None]:

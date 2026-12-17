@@ -11,6 +11,27 @@ ffmpeg = "D:/Tools/ffmpeg.exe"   # makes video thumbnails
 [gallery-dl]
 cookies = "firefox"              # the browser you're signed in with: firefox, chrome, edge, ...
 
+# Where the post pages go inside the vault, relative to it. The value below is the default, so this table can
+# be left out.
+[vault]
+sources = "wiki/sources"         # each platform's pages: <sources>/X, <sources>/Instagram
+
+# Vault integrations. Each is on only when its table is here: delete a table to turn its feature off. Folders
+# are relative to the vault; the values below are the defaults, so a table can also be left empty.
+
+[wiki]                           # shared entity and concept pages, for names 2 or more posts link to
+entities = "wiki/entities"
+concepts = "wiki/concepts"
+lists = true                     # each page gets a "## X bookmarks" / "## Instagram saves" list of its posts
+aliases = true                   # creators' usernames become aliases of their pages
+
+[people]                         # people notes: matched by name so no wiki page duplicates one; never edited
+folder = "People"
+
+[domains]                        # domain hubs, which each page's `domain` property links
+hubs = "Domains"                 # the folder of hub notes, e.g. Motor.md or Motor.domain.md
+folders = true                   # a page whose first domain has <vault>/<Domain>/wiki/ goes in that folder
+
 # One section per platform you use. Leave a section out and that platform's commands say it isn't set up.
 
 [x]
@@ -18,3 +39,9 @@ own = ["your_x_username"]        # your own X usernames: never tagged as a creat
 
 [instagram]
 saved = "your_instagram_username"   # whose Saved feed `update` downloads
+
+# YouTube notes (youtube_notes.py): notes that link a YouTube video get the video downloaded and embedded.
+# Leave the section out and youtube_notes.py says it isn't set up. Folders are relative to the vault.
+[youtube-notes]
+notes = ["Clippings"]            # the folders holding the notes: one folder, or a list
+# pages = "wiki/sources/YouTube" # move each note here once its video is in; leave out to keep notes in place

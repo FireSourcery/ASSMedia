@@ -1,4 +1,5 @@
-"""Entity pages (wiki/entities/) and concept pages (wiki/concepts/) for names linked from saves."""
+"""Entity pages (wiki/entities/) and concept pages (wiki/concepts/) for names linked from saves: the [wiki]
+integration, with [people] and [domains] consulted when they're set up."""
 from __future__ import annotations
 
 import json
@@ -11,7 +12,7 @@ from . import fsread
 from .collection import Collection, collections_of
 from .escape import escape_caption
 from .contact import has_contact
-from .tags import canonical_domains, check_types, hub_names, validate_name
+from .tags import canonical_domains, check_types, domain_name, hub_names, validate_name
 from .yamlfm import add_aliases, dump, split
 
 if TYPE_CHECKING:
@@ -21,6 +22,7 @@ LINK_FIELDS = ("people", "subjects", "themes")
 ENTITY_KINDS = ("person", "organization", "tool", "product", "channel")
 KINDS = ENTITY_KINDS + ("concept",)
 THRESHOLD = 2
+WIKI_COMMANDS = ("concepts-plan", "concepts-apply")  # the commands that need [wiki]
 EMBED_HEADING = "## Instagram saves"
 MY_TAKE_COMMENT = ("%% Links only, to my own notes. "
                    "Never paraphrase my views into the sections above. %%")
@@ -173,8 +175,11 @@ def ensure_embed(text: str, c: Collection | None = None, cols=()) -> str:
     return text + ("" if text.endswith("\n") else "\n") + "\n" + block
 
 
-def _embeds(embeds) -> str:
-    return "\n".join(embed_block(c) for c in embeds) if embeds else embed_block()
+def _embeds(embeds) -> list[str]:
+    """The lines of the embedded lists: one per collection, Instagram's when `embeds` is None, none for []."""
+    if embeds is not None and not embeds:
+        return []
+    return ["\n".join(embed_block(c) for c in embeds) if embeds else embed_block()]
 
 
 def _norm_sources(sources) -> list[tuple[str, str | None]]:
@@ -199,7 +204,7 @@ def render_concept(name: str, sentence: str, aliases: list[str], sources,
              ("domain", [f"[[{d}]]" for d in domain]), ("sources", _source_links(sources)),
              ("tags", ["concept"]), ("created_by", "claude"), ("description", sentence)]
     body = [f"# {name}", "", "> [!note] In one sentence", f"> {sentence}", "",
-            "## Explanation", "", _embeds(embeds),
+            "## Explanation", "", *_embeds(embeds),
             "## Connections", "- Related:", "- Contrasts with:", "",
             "## My take", MY_TAKE_COMMENT, "- ", ""] + _sources_section(sources)
     return dump(props) + "\n" + "\n".join(body) + "\n"
@@ -214,7 +219,7 @@ def render_entity(name: str, kind: str, sentence: str, aliases: list[str], sourc
     body = [f"# {name}", "", "> [!note] In one sentence", f"> {sentence}", "",
             "## Overview",
             "%% Sourced facts only: link the source page next to each claim. Never cite wiki/analyses/. %%",
-            "", _embeds(embeds),
+            "", *_embeds(embeds),
             "## Connections", "- Concepts:", "- Related entities:", "",
             "## My take", MY_TAKE_COMMENT, "- ", ""] + _sources_section(sources)
     return dump(props) + "\n" + "\n".join(body) + "\n"
@@ -247,17 +252,37 @@ def _owners(cols) -> dict[Path, Collection]:
 
 
 def layers(p: Paths) -> dict[str, Path]:
-    """Domain hubs with a domain folder of their own: hub -> <vault>/<Domain>/wiki/ (CLAUDE.md "Domain folders")."""
-    return {hub: p.vault / hub / "wiki" for hub in hub_names(p.domains).values()
-            if (p.vault / hub / "wiki").is_dir()}
+    """Domain hubs with a domain folder of their own: hub -> <vault>/<Domain>/wiki/, where <Domain> is the hub's
+    name without `.domain`. Empty unless [domains] is set up with `folders` on."""
+    if not p.domain_folders:
+        return {}
+    return {hub: p.vault / domain_name(hub) / "wiki" for hub in (hub_names(p.domains) or {}).values()
+            if (p.vault / domain_name(hub) / "wiki").is_dir()}
+
+
+def domain_list(p: Paths) -> list[str]:
+    """The domains a tagger may use, by name (Motor, not Motor.domain); empty when [domains] isn't set up."""
+    return sorted(domain_name(hub) for hub in (hub_names(p.domains) or {}).values())
+
+
+def wiki_missing(p: Paths) -> str | None:
+    """Why the entity and concept commands can't run, or None when [wiki] is set up."""
+    return None if p.entities is not None else "[wiki] isn't set up, so there are no entity or concept pages"
 
 
 def wiki_dirs(p: Paths) -> list[Path]:
-    """Every entities/ and concepts/ folder: the shared ones plus each domain folder's."""
+    """Every entities/ and concepts/ folder: the shared ones plus each domain folder's. None without [wiki]."""
+    if p.entities is None:
+        return []
     dirs = [p.entities, p.concepts]
     for layer in layers(p).values():
         dirs += [layer / "entities", layer / "concepts"]
     return dirs
+
+
+def name_dirs(p: Paths) -> list[Path]:
+    """Where an existing page for a name is looked up: every wiki folder, plus the people notes if [people] is set."""
+    return wiki_dirs(p) + ([p.people] if p.people is not None else [])
 
 
 def _wiki_pages(p: Paths) -> dict[str, Path]:
@@ -265,7 +290,10 @@ def _wiki_pages(p: Paths) -> dict[str, Path]:
 
 
 def _needs_embed(p: Paths, cols) -> list[tuple[Path, Collection]]:
-    """Existing wiki pages linked from a collection's pages that lack that collection's embedded list."""
+    """Existing wiki pages linked from a collection's pages that lack that collection's embedded list. None when
+    [wiki] lists is off."""
+    if not p.lists:
+        return []
     wiki = _wiki_pages(p)
     index = concept_index(wiki_dirs(p))
     candidates = []
@@ -290,18 +318,20 @@ def _suggest(fields: list[str]) -> str | None:
 
 def _conflicts(p: Paths, names) -> dict[str, Path]:
     """Names that would duplicate a note elsewhere in the vault (Domains/, Dashboards/, wiki/index ...)."""
-    existing = concept_index(wiki_dirs(p) + [p.people])
+    existing = concept_index(name_dirs(p))
     notes = vault_notes(p.vault)
     return {name.lower(): notes[name.lower()] for name in names
             if name.lower() not in existing and name.lower() in notes}
 
 
 def cmd_concepts_plan(p: Paths, name: str) -> Path:
+    if (why := wiki_missing(p)):
+        raise ValueError(why)
     cols = collections_of(p)
     links = collect_all(cols)
     fields = _link_fields(cols)
     owners = _owners(cols)
-    existing = concept_index(wiki_dirs(p) + [p.people])
+    existing = concept_index(name_dirs(p))
     candidates = [c for c, pages in links.items() if len(pages) >= THRESHOLD and c.lower() not in existing]
     clashes = _conflicts(p, candidates)
     wanted = list(dict.fromkeys(page for c in candidates if c.lower() not in clashes for page in links[c]))
@@ -329,7 +359,7 @@ def cmd_concepts_plan(p: Paths, name: str) -> Path:
     plan = {"new": new, "conflicts": conflicts,
             "needs_embed": list(dict.fromkeys(str(path) for path, _ in needs)),
             "needs_embed_detail": [{"path": str(path), "collection": c.name} for path, c in needs],
-            "domains": sorted(hub_names(p.domains).values())}
+            "domains": domain_list(p)}
     out.write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     return out
 
@@ -377,11 +407,16 @@ def _check_entry(name: str, entry: dict) -> list[tuple[str, str | None]]:
 
 
 def cmd_concepts_apply(p: Paths, file: Path, today: date) -> dict[str, int]:
+    """Write the concepts file's new pages. With [wiki] lists off, pages get no lists and none are appended; with
+    aliases off, no usernames become aliases; with [domains] off, pages get no domains and stay in the shared
+    folders."""
+    if (why := wiki_missing(p)):
+        raise ValueError(why)
     entries = json.loads(_read(file))
     cols = collections_of(p)
     links = {name.lower(): pages for name, pages in collect_all(cols).items()}
     linked_by = {c.name: {n.lower() for n in collect_links(c.pages)} for c in cols}
-    existing = concept_index(wiki_dirs(p) + [p.people])
+    existing = concept_index(name_dirs(p))
     clashes = _conflicts(p, entries)
     hubs = hub_names(p.domains)
     creator_maps = _creator_maps(cols)
@@ -412,7 +447,8 @@ def cmd_concepts_apply(p: Paths, file: Path, today: date) -> dict[str, int]:
         domain = canonical_domains(entry["domain"], hubs) if "domain" in entry else \
             canonical_domains(_domain_union(pages), hubs)
         users = _users_for(name, creator_maps)
-        aliases = list(dict.fromkeys(list(entry.get("aliases") or []) + [user for _, user in users]))
+        usernames = [user for _, user in users] if p.aliases else []
+        aliases = list(dict.fromkeys(list(entry.get("aliases") or []) + usernames))
         url = entry.get("url") or (users[0][0].profile_url.format(users[0][1]) if users else None)
         planned.append((name, kind, sentence, aliases, sources, domain, url))
 
@@ -421,7 +457,7 @@ def cmd_concepts_apply(p: Paths, file: Path, today: date) -> dict[str, int]:
     for name, kind, sentence, aliases, sources, domain, url in planned:
         layer = layer_dirs.get(domain[0]) if domain else None
         root = layer if layer else None
-        embeds = [c for c in cols if name.lower() in linked_by[c.name]]
+        embeds = [c for c in cols if name.lower() in linked_by[c.name]] if p.lists else []
         if kind == "concept":
             folder = (root / "concepts") if root else p.concepts
             text = render_concept(name, sentence, aliases, sources, domain, today, embeds)
@@ -435,7 +471,7 @@ def cmd_concepts_apply(p: Paths, file: Path, today: date) -> dict[str, int]:
     for path, c in _needs_embed(p, cols):
         path.write_text(ensure_embed(_read(path), c, cols), encoding="utf-8", newline="\n")
         counts["embedded"] += 1
-    counts["aliased"] = _alias_existing(p, creator_maps)
+    counts["aliased"] = _alias_existing(p, creator_maps) if p.aliases else 0
     return counts
 
 
@@ -478,7 +514,7 @@ def _alias_existing(p: Paths, creator_maps) -> int:
 
 def cmd_vocab(p: Paths) -> dict:
     pages = {}
-    wiki = list(_pages_in(wiki_dirs(p) + [p.people]).values())
+    wiki = list(_pages_in(name_dirs(p)).values())
     for md, text in zip(wiki, fsread.read_all(wiki)):
         meta = split(text)[0]
         pages[md.stem] = {"type": str(meta.get("type") or ""),
@@ -486,5 +522,5 @@ def cmd_vocab(p: Paths) -> dict:
     linked = {name: len(paths) for name, paths in collect_all(collections_of(p)).items()}
     creators_path = p.tagging / "creator-people.json"
     creators = json.loads(_read(creators_path)) if creators_path.exists() else {}
-    return {"pages": pages, "linked": linked, "domains": sorted(hub_names(p.domains).values()),
+    return {"pages": pages, "linked": linked, "domains": domain_list(p),
             "creators": creators}

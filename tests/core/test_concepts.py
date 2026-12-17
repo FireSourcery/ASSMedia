@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from unittest import mock
@@ -385,6 +386,91 @@ class ApplyTests(ConceptTestCase):
             self.apply({"P": {"kind": "concept", "sentence": "s", "sources": [], "aliases": "MF"}})
         with self.assertRaisesRegex(ValueError, "P: sentence"):
             self.apply({"P": {"kind": "concept", "sentence": "two\nlines", "sources": []}})
+
+
+class SwitchTests(ConceptTestCase):
+    """Each vault integration on its own: [wiki] lists and aliases, [people], [domains] and its folders."""
+
+    def two_saves(self, name="P", field="people", **kw):
+        self.save("One", "S1", **{field: [name]}, **kw)
+        self.save("Two", "S2", **{field: [name]}, **kw)
+
+    def dot_domain_hubs(self):
+        """Hubs named as this vault names them: Meta/Domains/Motor.domain.md, beside the folder note."""
+        hubs = self.p.vault / "Meta" / "Domains"
+        hubs.mkdir(parents=True)
+        (hubs / "Motor.domain.md").write_text("---\ntype: domain\n---\n", encoding="utf-8")
+        (hubs / "Domains.md").write_text("---\ntype: dashboard\n---\n", encoding="utf-8")
+        self.p = replace(self.p, domains=hubs)
+        layer = self.p.vault / "Motor" / "wiki"
+        layer.mkdir(parents=True)
+        return layer
+
+    def test_dot_domain_hub_finds_its_domain_folder(self):
+        layer = self.dot_domain_hubs()
+        self.two_saves(name="FOC", field="subjects", domain=["Motor.domain"])
+        self.apply({"FOC": {"kind": "concept", "sentence": "s", "sources": []}})
+        meta, _ = split((layer / "concepts" / "FOC.md").read_text(encoding="utf-8"))
+        self.assertEqual(meta["domain"], ["[[Motor.domain]]"])
+        self.assertEqual(self.plan()["domains"], ["Motor"])  # the folder note isn't a hub
+
+    def test_a_domain_may_be_tagged_without_its_suffix(self):
+        layer = self.dot_domain_hubs()
+        self.two_saves(name="FOC", field="subjects")
+        self.apply({"FOC": {"kind": "concept", "sentence": "s", "sources": [], "domain": ["motor"]}})
+        self.assertTrue((layer / "concepts" / "FOC.md").exists())
+
+    def test_domain_folders_off_keeps_pages_shared(self):
+        self.dot_domain_hubs()
+        self.p = replace(self.p, domain_folders=False)
+        self.two_saves(name="FOC", field="subjects", domain=["Motor.domain"])
+        self.apply({"FOC": {"kind": "concept", "sentence": "s", "sources": []}})
+        meta, _ = split((self.p.concepts / "FOC.md").read_text(encoding="utf-8"))
+        self.assertEqual(meta["domain"], ["[[Motor.domain]]"])  # still linked, just not moved
+
+    def test_domains_off_gives_no_domain(self):
+        self.p = replace(self.p, domains=None)
+        self.two_saves()
+        self.apply({"P": {"kind": "person", "sentence": "s", "sources": [], "domain": ["Anything"]}})
+        meta, _ = split((self.p.entities / "P.md").read_text(encoding="utf-8"))
+        self.assertEqual(meta["domain"], [])
+        self.assertEqual(self.plan()["domains"], [])
+
+    def test_lists_off_adds_no_lists(self):
+        write_note(self.p.concepts, "Old", {"type": "concept"}, "# Old\n")
+        self.save("Three", "S3", themes=["Old"])
+        self.p = replace(self.p, lists=False)
+        self.two_saves()
+        self.assertEqual(self.plan()["needs_embed"], [])
+        counts = self.apply({"P": {"kind": "person", "sentence": "s", "sources": []}})
+        self.assertEqual(counts["embedded"], 0)
+        self.assertNotIn("```base", (self.p.entities / "P.md").read_text(encoding="utf-8"))
+        self.assertNotIn("```base", (self.p.concepts / "Old.md").read_text(encoding="utf-8"))
+
+    def test_aliases_off_adds_no_usernames(self):
+        (self.p.tagging).mkdir(parents=True, exist_ok=True)
+        (self.p.tagging / "creator-people.json").write_text('{"puser": "P", "quser": "Q"}', encoding="utf-8")
+        write_note(self.p.entities, "Q", {"type": "person"}, "# Q\n")
+        self.p = replace(self.p, aliases=False)
+        self.two_saves()
+        counts = self.apply({"P": {"kind": "person", "sentence": "s", "sources": []}})
+        self.assertEqual(counts["aliased"], 0)
+        self.assertEqual(split((self.p.entities / "P.md").read_text(encoding="utf-8"))[0]["aliases"], [])
+        self.assertNotIn("aliases", split((self.p.entities / "Q.md").read_text(encoding="utf-8"))[0])
+
+    def test_people_off_makes_a_people_note_a_clash(self):
+        write_note(self.p.people, "P", {"type": "person"}, "# P\n")
+        self.two_saves()
+        self.assertEqual(self.plan()["new"], [])            # on: P has a page already
+        self.p = replace(self.p, people=None)
+        self.assertEqual([c["name"] for c in self.plan()["conflicts"]], ["P"])  # off: still never duplicated
+
+    def test_wiki_off_refuses(self):
+        self.p = replace(self.p, entities=None, concepts=None)
+        with self.assertRaisesRegex(ValueError, r"\[wiki\] isn't set up"):
+            self.plan()
+        with self.assertRaisesRegex(ValueError, r"\[wiki\] isn't set up"):
+            self.apply({})
 
 
 if __name__ == "__main__":

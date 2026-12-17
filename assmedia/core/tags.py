@@ -3,6 +3,8 @@ import json
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
+from .yamlfm import split
+
 ILLEGAL_CHARS = set('\\/:*?"<>|#^[]')
 
 
@@ -67,19 +69,46 @@ def canonicalize(name: str, index: dict[str, str]) -> str:
     return index.get(name.lower(), name)
 
 
-def hub_names(domains_dir: Path) -> dict[str, str]:
-    """Lowercased hub name -> hub note name, from Domains/*.md."""
+DOMAIN_SUFFIX = ".domain"  # a hub may be named Motor.domain.md: its domain is still Motor
+
+
+def domain_name(hub: str) -> str:
+    """The domain a hub note stands for: its name without a `.domain` suffix (Motor.domain -> Motor)."""
+    return hub[:-len(DOMAIN_SUFFIX)] if hub.lower().endswith(DOMAIN_SUFFIX) else hub
+
+
+def hub_names(domains_dir: Path | None) -> dict[str, str] | None:
+    """Lowercased hub note name -> hub note name, from the hub folder's *.md. None when domains aren't set up.
+
+    Two notes there aren't hubs: the folder note (Domains/Domains.md, the page that lists them) and any note whose
+    `type` is set to something other than `domain`."""
+    if domains_dir is None:
+        return None
     if not domains_dir.exists():
         return {}
-    return {md.stem.lower(): md.stem for md in domains_dir.glob("*.md")}
+    hubs = {}
+    for md in domains_dir.glob("*.md"):
+        if md.stem.lower() == domains_dir.name.lower():
+            continue
+        kind = split(md.read_text(encoding="utf-8-sig"))[0].get("type")
+        if kind and str(kind).strip().lower() != "domain":
+            continue
+        hubs[md.stem.lower()] = md.stem
+    return hubs
 
 
-def canonical_domains(names: list[str], hubs: dict[str, str]) -> list[str]:
+def canonical_domains(names: list[str], hubs: dict[str, str] | None) -> list[str]:
+    """Each tagged domain as its hub note's name; a domain may be written with or without `.domain`, as in `Motor`
+    or `Motor.domain`. With domains not set up (hubs None), pages get no domains, so the result is empty."""
+    if hubs is None:
+        return []
     result = []
     for name in names:
-        hub = hubs.get(name.strip().lower())
+        key = name.strip().lower()
+        hub = hubs.get(key) or hubs.get(key + DOMAIN_SUFFIX)
         if hub is None:
-            raise ValueError(f"unknown domain {name!r} (existing: {', '.join(sorted(hubs.values()))})")
+            existing = ", ".join(sorted(domain_name(h) for h in hubs.values()))
+            raise ValueError(f"unknown domain {name!r} (existing: {existing})")
         if hub not in result:
             result.append(hub)
     return result

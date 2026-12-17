@@ -79,7 +79,7 @@ Each batch is an export, `<state>\<Platform>\build\export\<name>.json`. The tagg
   - Never for brands, shops, media outlets, fan pages, meme or repost accounts, bands or topic channels.
   - When unsure, use `null`.
   - If `vocab`'s `creators` already maps this username, use exactly that name.
-- **`domain`:** names of the vault's existing hubs only, as `vocab` lists them under `domains`. Use one only when the post clearly belongs to it, by what its hub note says the domain covers. A post that only mentions a domain's topic doesn't belong to it. Otherwise use `[]`.
+- **`domain`:** names of the vault's existing hubs only, as `vocab` lists them under `domains` (a hub named `Motor.domain` is listed, and may be tagged, as `Motor`). When `vocab` lists none, the vault has no `[domains]` set up: leave `domain` as `[]`. Use one only when the post clearly belongs to it, by what its hub note says the domain covers. A post that only mentions a domain's topic doesn't belong to it. Otherwise use `[]`.
   - Never use a hub's name as a theme or subject: a page with that name would clash with the hub.
 
 ### X: the three creator roles

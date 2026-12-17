@@ -3,7 +3,7 @@
 
 What ASSMedia does and why, how its folders are laid out, and what a page holds. 
 
-ASSMedia turns the posts you save on social media into pages in an Obsidian vault: X bookmarks and Instagram saves so far, one platform at a time, each through gallery-dl and your own browser login.  
+ASSMedia turns the posts you save on social media into pages in an Obsidian vault: X bookmarks and Instagram saves so far, one platform at a time, each through gallery-dl and your own browser login. Beside them, YouTube notes downloads the videos that notes already in the vault link, and embeds each one in its note ([YouTube](#youtube)).  
 
 ## Intent
 
@@ -81,16 +81,19 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
   assmedia.example.toml              the config's template; copied to assmedia.toml and filled in
   assmedia.toml                      your instance config (not tracked)
   assmedia.py                        the entry point
+  youtube_notes.py                   YouTube notes' entry point
   assmedia\                          the package
     core\                              what every platform shares (below)
     x\                                 X's code, gallery-dl configs and Schema.md
     instagram\                         Instagram's code, gallery-dl config and Schema.md
-  tests\                               core\, x\, instagram\, and instance\ for your own config
+    youtube\                           video.py: one video's download, for every YouTube feature; notes.py: YouTube notes
+  tests\                               core\, x\, instagram\, youtube\, and instance\ for your own config
   logs\                                finished records (not tracked)
 
 <state>\                          what the tool keeps for itself ([paths] state; not tracked)
   X\  _crawl\  tagging\  build\
   Instagram\  _crawl\  tagging\  build\
+  YouTube\  _crawl\                   yt-dlp's working folder
 ```
  
 - **Login:** the browser in `[gallery-dl] cookies`.
@@ -123,6 +126,7 @@ A platform's code imports the core, never another platform's code.
 <raw>\                            what the tool pulls ([paths] raw; not tracked)
   X\  items\<tweet_id>\  threads\  thumbs\<tweet_id>.jpg
   Instagram\  items\<shortcode>\  thumbs\<shortcode>.jpg
+  YouTube\  items\<video_id>\         <video_id>.mp4 and <video_id>.info.json
 ```
 - **`items\` and `thumbs\` are linked from the pages,** as `file:///` URIs. If they move, `assmedia.py relink` rewrites the links. No command rebuilds thumbnails.
 
@@ -131,9 +135,14 @@ A platform's code imports the core, never another platform's code.
 The tool holds only general behavior. Everything about one setup comes from the instance config, `assmedia.toml`:
 - the `raw` and `state` folders, the vault, and ffmpeg
 - the browser gallery-dl reads the login from
+- `[vault]`: where the post pages go inside the vault. It has a default, the layout this document writes, so `wiki/sources/X` here means `<sources>/X`
+- the vault integrations, each on only when its table is there: `[wiki]` (entity and concept pages, with their `lists` and `aliases` switches), `[people]` and `[domains]` (with its `folders` switch). What each does is in "Tags, entities, concepts, domains", and its keys in the README's [Setup](README.md#setup)
 - one section per platform: your own X accounts, and the account whose Instagram Saved feed `update` reads
+- `[youtube-notes]`: which folders hold YouTube notes, and where a note moves once its video is in, if anywhere
 
 A platform with no section isn't set up. Its commands say so, and the other platform's still work.
+
+**Folders inside the vault are relative to it,** unlike `[paths]`, which are absolute. A vault keeps its layout wherever it sits, so only `vault` changes when it moves. A vault's layout differs from the default when, for example, its wiki sits in a module folder such as `Knowledge/wiki/`.
 
 The tool reads `assmedia.toml` beside `assmedia.py`, or the file `--config <path>` names. Its keys and how to fill them in are in the README's [Setup](README.md#setup). Data the tool makes goes under `raw` and `state`, never beside the code.
 
@@ -145,7 +154,7 @@ The tool reads `assmedia.toml` beside `assmedia.py`, or the file `--config <path
 
 | Tracked | Not tracked (`.gitignore`) |
 |---|---|
-| `assmedia\`, `tests\`, `assmedia.py` | `raw\`, `state\`, `logs\` |
+| `assmedia\`, `tests\`, `assmedia.py`, `youtube_notes.py` | `raw\`, `state\`, `logs\` |
 | the docs and `assmedia.example.toml` | `assmedia.toml` |
 | `.gitignore` | `__pycache__\`, `.superpowers\` |
 
@@ -237,6 +246,19 @@ The rules for tagging a post are in [Tagging.md](Tagging.md). In short:
 - **Creators as people:** when the account is an individual person, the creator goes into `people`, by display name, and their page gets the username as an alias. Brands, shops, media outlets, fan pages and repost accounts don't count. When it's unclear, the creator is left out. The mapping is kept in each platform's `tagging\creator-people.json`, so a username always maps to the same name.
 - **Empty texts:** if the text supports nothing, `subjects`, `themes` and `description` stay empty, and the post appears in the "Needs tags" view for me to fill in by hand.
 
+**Each vault integration is optional and separate.** The post pages are the tool's only required output; everything below that reaches into the rest of the vault is a feature turned on by its own table in the config, so a vault with a different way of doing one of them can leave it out:
+
+| Feature | Table | Without it |
+|---|---|---|
+| Entity and concept pages | `[wiki]` | no pages beyond the posts; `concepts-plan` and `concepts-apply` stop |
+| A list of its posts on each page | `[wiki] lists` | pages get no embedded Base, and none is appended |
+| Creators' usernames as aliases | `[wiki] aliases` | aliases are left as they are |
+| Matching people notes | `[people]` | a name that matches a people note is a clash, never a page |
+| Domain links | `[domains]` | pages get no `domain`, and tagged domains are ignored |
+| Pages in domain folders | `[domains] folders` | every page goes in the shared folders, still linking its domains |
+
+They're kept apart because vaults differ in exactly these places: one lists a page's posts with its own embed, another keeps people in a database, another has no domains. The clash check against every note in the vault isn't optional, because it's what keeps file names unique.
+
 **Shared pages:** one set of entity and concept pages for every platform.
 - **The threshold:** a name gets a page once 2 or more posts link to it, every platform counted together. With fewer, the link stays unresolved.
 - **Kinds:**
@@ -257,6 +279,8 @@ The rules for tagging a post are in [Tagging.md](Tagging.md). In short:
 - **Existing pages:** pages in `wiki/entities/`, `wiki/concepts/`, the domain folders or `People/` are matched by name or alias and reused, never duplicated. An existing wiki page gets any missing embedded view appended, and its creators' usernames from every platform as aliases. `People/` notes are never edited.
 - **Placement:** where the vault's `CLAUDE.md` puts pages. A page whose first domain has a domain folder goes in `<Domain>/wiki/entities/` or `<Domain>/wiki/concepts/`. Otherwise it goes in the shared `wiki/entities/` or `wiki/concepts/`. The tool writes no index lines: the vault's Bases list pages by their `description`.
 - **Domains:** only existing hubs in `Domains/`, otherwise `[]`. New domains are proposed, never created.
+  - **A hub's name** may carry a `.domain` suffix, as in `Motor.domain.md`. Its domain is still `Motor`: a tag may say `Motor` or `Motor.domain`, the page links `[[Motor.domain]]`, and its domain folder is `Motor/wiki/`. `vocab` lists the domains without the suffix.
+  - **Not hubs:** the hub folder's own note (`Domains/Domains.md`, the page that lists them) and any note there whose `type` is set to something other than `domain`.
 
 ### X
 
@@ -336,6 +360,19 @@ Filtered to `wiki/sources/Instagram/`.
 - **Videos:** `"videos": "merged"`, Instagram's 720p file, so neither yt-dlp nor ffmpeg is needed to download.
 - **Media type and file count** come from the downloaded files, not from gallery-dl's labels ([Schema.md](assmedia/instagram/Schema.md)).
 
+## YouTube
+
+| Feature | Starts from | Makes | Config | Entry |
+|---|---|---|---|---|
+| **YouTube notes** (now) | notes you made, each linking one video | nothing new: it adds the video to the note | `[youtube-notes]` | `youtube_notes.py` |
+| **A YouTube account** (later) | an account's saved videos, watch list or playlists | a page per video, as X and Instagram do | `[youtube]` | `assmedia.py youtube <command>` |
+
+**The two features are kept apart because their lists come from different places.** With YouTube notes, the vault is the list: a note exists because you clipped or wrote it, and the tool only downloads the video it names and embeds a player. A YouTube account would be a platform like X and Instagram: the account's list is the source, and the tool would write each page itself, with its own schema, tagging and Base.
+
+**They share one download layer,** `assmedia\youtube\video.py`: the video id, the resolution rule, the yt-dlp command and the scrubbed info JSON. Both download into `<raw>\YouTube\items\<video_id>\`, so a video one feature pulled is never pulled again by the other. Everything that touches a note is in `notes.py`.
+
+**YouTube notes edits each note in place,** unless `[youtube-notes] pages` names a folder to move it into. In place, it adds only what's missing: the two properties, and a player when the note doesn't already play that video's file. So a rerun writes nothing, and a player that `relink` rewrote still counts. What it does to each note, and its options, are in the README's [YouTube notes](README.md#youtube-notes-you-run-this).
+
 ## Other cases
 
 - **Unsaving:** removing a post from Bookmarks or Saved doesn't remove its page. Pages are deleted only by hand.
@@ -358,7 +395,7 @@ Filtered to `wiki/sources/Instagram/`.
    - **Its mapping:** how those fields fill one shared page schema in Obsidian, a properties template that every platform's pages follow.
 
    Post-processing would then be one code path for all of them: `vocab`, `export`, tagging, `build` and the concepts steps. The mechanical pass and declined names, X-only now, would come to every platform with it. As a first step, the two `Schema.md` property tables share one shape (Property, Origin, From, Notes): the properties and their order already match apart from the post's id, and From is where the platforms differ.
-4. **More platforms:** each is a package beside `x\` and `instagram\`, with its own gallery-dl config and `Schema.md`. After item 3, those and its mapping are all a new platform needs.
+4. **More platforms:** each is a package beside `x\` and `instagram\`, with its own gallery-dl config and `Schema.md`. After item 3, those and its mapping are all a new platform needs. A YouTube account is the next one planned, kept apart from YouTube notes ([YouTube](#youtube)).
 5. **A Social Media domain**, possibly with its own domain folder, is considered then.
 
 ## Docs and history

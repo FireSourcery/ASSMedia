@@ -3,7 +3,7 @@ import re
 import unittest
 from pathlib import Path
 
-from assmedia.core.config import InstagramSettings
+from assmedia.core.config import DomainSettings, InstagramSettings, PeopleSettings, VaultFolders, WikiSettings
 from assmedia.instagram.cli import paths
 from tests.core.fixtures import config_with
 
@@ -24,6 +24,14 @@ class PathsTests(unittest.TestCase):
         self.assertEqual(p.ffmpeg, Path("D:/f.exe"))
         self.assertEqual([c.name for c in p.collections], ["Instagram", "X"])
         self.assertEqual(p.collections[1].items, Path("D:/r/X/items"))  # X seen in full, from the one config
+
+    def test_vault_folders_from_config(self):
+        p = paths(config_with(vault="D:/v", folders=VaultFolders(sources="K/wiki/sources"),
+                              wiki=WikiSettings(entities="K/wiki/entities", concepts="K/wiki/concepts"),
+                              people=PeopleSettings(folder="Folk"), domains=DomainSettings(hubs="Meta/Domains")))
+        self.assertEqual((p.pages, p.entities, p.concepts, p.people, p.domains),
+                         (Path("D:/v/K/wiki/sources/Instagram"), Path("D:/v/K/wiki/entities"),
+                          Path("D:/v/K/wiki/concepts"), Path("D:/v/Folk"), Path("D:/v/Meta/Domains")))
 
     def test_vault_thumb_mode(self):
         self.assertEqual(paths(self.CFG, "vault").thumbs_dir, Path("D:/v/raw/Instagram/_thumbs"))

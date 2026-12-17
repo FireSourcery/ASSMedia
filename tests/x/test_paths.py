@@ -3,6 +3,7 @@ import re
 import unittest
 from pathlib import Path
 
+from assmedia.core.config import DomainSettings, PeopleSettings, VaultFolders, WikiSettings
 from assmedia.x.cli import default_xpaths
 from tests.core.fixtures import config_with
 
@@ -22,6 +23,22 @@ class PathsTests(unittest.TestCase):
         (x_col,) = [c for c in xp.core.collections if c.name == "X"]
         self.assertEqual(x_col.creators, Path("D:/s/X/tagging/creator-people.json"))
         self.assertEqual(xp.own_accounts, frozenset({"me"}))
+
+    def test_vault_folders_from_config(self):
+        core = default_xpaths(config_with(
+            vault="D:/v", folders=VaultFolders(sources="K/wiki/sources"),
+            wiki=WikiSettings(entities="K/wiki/entities", concepts="K/wiki/concepts", lists=False),
+            people=PeopleSettings(folder="Folk"), domains=DomainSettings(hubs="Meta/Domains", folders=False))).core
+        self.assertEqual((core.pages, core.entities, core.concepts, core.people, core.domains),
+                         (Path("D:/v/K/wiki/sources/X"), Path("D:/v/K/wiki/entities"), Path("D:/v/K/wiki/concepts"),
+                          Path("D:/v/Folk"), Path("D:/v/Meta/Domains")))
+        self.assertEqual((core.lists, core.aliases, core.domain_folders), (False, True, False))
+
+    def test_integrations_off_without_tables(self):
+        core = default_xpaths(config_with(vault="D:/v", wiki=None, people=None, domains=None)).core
+        self.assertEqual((core.entities, core.concepts, core.people, core.domains), (None, None, None, None))
+        self.assertEqual((core.lists, core.aliases, core.domain_folders), (False, False, False))
+        self.assertEqual(core.pages, Path("D:/v/wiki/sources/X"))
 
     def test_space_in_raw_is_encoded(self):
         xp = default_xpaths(config_with(raw="D:/My Media/raw"))

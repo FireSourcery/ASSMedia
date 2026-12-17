@@ -17,18 +17,20 @@ class Collection:
     profile_url: str    # format string for a creator's profile
 
 
-def instagram(pages: Path, items: Path | None = None, tagging: Path | None = None) -> Collection:
+def instagram(pages: Path, items: Path | None = None, tagging: Path | None = None,
+              folder: str = "wiki/sources/Instagram") -> Collection:
     """Instagram saves. Without `items` and `tagging` (no [instagram] section), known from the vault alone."""
-    return Collection(name="Instagram", pages=pages, folder="wiki/sources/Instagram",
+    return Collection(name="Instagram", pages=pages, folder=folder,
                       heading="## Instagram saves", view_name="Saves", id_property="shortcode",
                       items=items, caption_field="description",
                       creators=tagging / "creator-people.json" if tagging else None,
                       profile_url="https://www.instagram.com/{}/")
 
 
-def x(pages: Path, items: Path | None = None, tagging: Path | None = None) -> Collection:
+def x(pages: Path, items: Path | None = None, tagging: Path | None = None,
+      folder: str = "wiki/sources/X") -> Collection:
     """X bookmarks. Instagram's own runs pass only `pages`: they learn about X from the vault alone."""
-    return Collection(name="X", pages=pages, folder="wiki/sources/X", heading="## X bookmarks",
+    return Collection(name="X", pages=pages, folder=folder, heading="## X bookmarks",
                       view_name="Bookmarks", id_property="tweet_id", items=items, caption_field="content",
                       creators=tagging / "creator-people.json" if tagging else None,
                       profile_url="https://x.com/{}")

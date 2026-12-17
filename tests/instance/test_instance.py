@@ -24,6 +24,11 @@ class InstanceTests(unittest.TestCase):
     def test_config_has_no_problems(self):
         self.assertEqual(problems(self.cfg, "x"), [])
 
+    def test_youtube_notes_folders_exist(self):
+        if self.cfg.youtube_notes is None:
+            self.skipTest("no [youtube-notes] in this instance")
+        self.assertEqual(problems(self.cfg, "youtube-notes"), [])
+
     def test_filled_confs_under_raw_or_state(self):
         import json
         from assmedia.instagram import update as ig

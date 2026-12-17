@@ -6,8 +6,9 @@ from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
-from assmedia.core.paths import (Paths, build_index, clean_names, collections, page_index, taken_names, write_new)
-from assmedia.core.concepts import cmd_concepts_apply, cmd_concepts_plan, cmd_vocab
+from assmedia.core.paths import (Paths, build_index, clean_names, collections, page_index, taken_names, vault_layout,
+                                  write_new)
+from assmedia.core.concepts import WIKI_COMMANDS, cmd_concepts_apply, cmd_concepts_plan, cmd_vocab, wiki_missing
 from assmedia.core.tags import canonical_domains, canonicalize, hub_names, validate_name
 from assmedia.core.thumbs import ThumbError, make_thumb_file
 
@@ -37,16 +38,10 @@ class XPaths:
 
 def default_xpaths(cfg: Config) -> XPaths:
     """Every X path from the instance config: items, threads and thumbnails under raw, the rest under state."""
-    d, vault = dirs(cfg, "x"), cfg.vault
+    d = dirs(cfg, "x")
     core = Paths(
-        vault=vault,
-        wiki=vault / "wiki",
+        **vault_layout(cfg, "x"),
         items=d.items,
-        pages=vault / "wiki" / "sources" / "X",
-        entities=vault / "wiki" / "entities",
-        concepts=vault / "wiki" / "concepts",
-        people=vault / "People",
-        domains=vault / "Domains",
         thumbs_dir=d.thumbs,
         tagging=d.tagging,
         build=d.build,
@@ -307,6 +302,9 @@ def main(argv: list[str], config: Config | None = None, xp: XPaths | None = None
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = _parser().parse_args(argv)
     xp = xp or default_xpaths(config)
+    if args.command in WIKI_COMMANDS and (why := wiki_missing(xp.core)):
+        print(f"assmedia: {why}", file=sys.stderr)
+        return 2
     if args.command == "pending":
         state = pending_state(xp)
         counts = cmd_pending(xp, state)

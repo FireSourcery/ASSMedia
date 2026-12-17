@@ -2,16 +2,56 @@
 
 Read before anything else, so this module imports only the standard library. Paths use forward slashes.
 What the tool pulls goes under `raw`, what it keeps for itself under `state`, one folder per platform in each.
+Folders inside the vault are relative to `vault`: [vault] for the post pages, the integration tables, and
+[youtube-notes] for its notes.
+
+The vault integrations, [wiki], [people] and [domains], are each on only when their table is there, so the post
+pages alone need none of them. A key left out of a table takes the default in its dataclass below.
 """
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass
-from pathlib import Path
+from dataclasses import dataclass, fields
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 PLATFORMS = {"x": "X", "instagram": "Instagram"}  # command name -> folder name under raw and state
 PATH_KEYS = ("raw", "state", "vault", "ffmpeg")
-TABLES = ("paths", "gallery-dl", *PLATFORMS)
+TABLES = ("paths", "gallery-dl", "vault", "wiki", "people", "domains", "youtube-notes", *PLATFORMS)
+
+
+@dataclass(frozen=True)
+class VaultFolders:
+    """[vault]: where the post pages go inside the vault, relative to it."""
+    sources: str = "wiki/sources"     # each platform's pages: <sources>/X, <sources>/Instagram
+
+
+@dataclass(frozen=True)
+class WikiSettings:
+    """[wiki]: shared entity and concept pages, for the names that 2 or more posts link to."""
+    entities: str = "wiki/entities"   # entity pages: people, organizations, tools, products, channels
+    concepts: str = "wiki/concepts"   # concept pages
+    lists: bool = True                # each page gets a "## X bookmarks" / "## Instagram saves" list of its posts
+    aliases: bool = True              # creators' usernames become aliases of their pages
+
+
+@dataclass(frozen=True)
+class PeopleSettings:
+    """[people]: people notes, matched by name and alias so no wiki page duplicates one. Never edited."""
+    folder: str = "People"
+
+
+@dataclass(frozen=True)
+class DomainSettings:
+    """[domains]: domain hubs, which a page's `domain` property links."""
+    hubs: str = "Domains"             # the folder holding the hub notes
+    folders: bool = True              # a page whose first domain has <vault>/<Domain>/wiki/ goes in that folder
+
+
+@dataclass(frozen=True)
+class YouTubeNotesSettings:
+    """YouTube notes: notes that link a YouTube video, whose video the tool downloads and embeds."""
+    notes: tuple[str, ...]            # vault-relative folders holding the notes
+    pages: str | None                 # vault-relative folder each note moves to; None: notes stay where they are
 
 
 @dataclass(frozen=True)
@@ -33,6 +73,15 @@ class Config:
     cookies: str                  # the browser gallery-dl reads the login cookies from
     x: XSettings | None           # None: no [x] section, so X isn't set up
     instagram: InstagramSettings | None
+    folders: VaultFolders = VaultFolders()        # [vault]: the post pages' folder inside the vault
+    wiki: WikiSettings | None = None              # None: no [wiki], so no entity or concept pages
+    people: PeopleSettings | None = None          # None: no [people], so people notes aren't consulted
+    domains: DomainSettings | None = None         # None: no [domains], so pages get no `domain` links
+    youtube_notes: YouTubeNotesSettings | None = None  # None: no [youtube-notes] section
+
+    def in_vault(self, folder: str) -> Path:
+        """A vault-relative folder from the config, as a path."""
+        return self.vault / folder
 
 
 @dataclass(frozen=True)
@@ -80,6 +129,55 @@ def _instagram(path: Path, section: dict) -> InstagramSettings:
     return InstagramSettings(saved_account=saved.strip() if saved else None)
 
 
+def _in_vault(path: Path, key: str, value) -> str:
+    """A folder inside the vault: relative, with forward slashes and no `..`. Returned without a trailing slash."""
+    if not isinstance(value, str) or not value.strip().strip("/"):
+        raise ValueError(f"{path}: {key} is missing")
+    text = value.strip().rstrip("/")
+    if "\\" in text:
+        raise ValueError(f"{path}: {key} must use forward slashes, not {value!r}")
+    if PureWindowsPath(text).drive or text.startswith("/"):
+        raise ValueError(f"{path}: {key} must be a folder inside the vault, relative to it, not {value!r}")
+    if ".." in PurePosixPath(text).parts:
+        raise ValueError(f"{path}: {key} must stay inside the vault, without '..': {value!r}")
+    return text
+
+
+def _settings(path: Path, name: str, cls, section: dict):
+    """One table as its dataclass: a str field is a folder inside the vault, a bool field a switch. Unknown keys
+    are named, so a typo doesn't pass silently."""
+    kinds = {f.name: type(f.default) for f in fields(cls)}
+    unknown = sorted(set(section) - set(kinds))
+    if unknown:
+        raise ValueError(f"{path}: {name}.{unknown[0]} isn't a known key (known: {', '.join(sorted(kinds))})")
+    values = {}
+    for key, value in section.items():
+        if kinds[key] is bool:
+            if not isinstance(value, bool):
+                raise ValueError(f"{path}: {name}.{key} must be true or false, not {value!r}")
+            values[key] = value
+        else:
+            values[key] = _in_vault(path, f"{name}.{key}", value)
+    return cls(**values)
+
+
+def _optional(path: Path, data: dict, name: str, cls):
+    """The table's settings, or None when the table is left out (the integration is off)."""
+    return _settings(path, name, cls, data[name]) if name in data else None
+
+
+def _youtube_notes(path: Path, section: dict) -> YouTubeNotesSettings:
+    notes = section.get("notes")
+    if notes is None:
+        raise ValueError(f"{path}: youtube-notes.notes is missing (the folders holding the notes)")
+    notes = [notes] if isinstance(notes, str) else notes
+    if not isinstance(notes, list) or not notes:
+        raise ValueError(f"{path}: youtube-notes.notes must be a folder or a list of folders")
+    pages = section.get("pages")
+    return YouTubeNotesSettings(notes=tuple(_in_vault(path, "youtube-notes.notes", n) for n in notes),
+                                pages=None if pages is None else _in_vault(path, "youtube-notes.pages", pages))
+
+
 def load_config(path: Path) -> Config:
     if not path.is_file():
         raise FileNotFoundError(f"no instance config at {path}")
@@ -102,16 +200,25 @@ def load_config(path: Path) -> Config:
     return Config(cookies=cookies.strip(),
                   x=_x(path, data["x"]) if "x" in data else None,
                   instagram=_instagram(path, data["instagram"]) if "instagram" in data else None,
+                  folders=_settings(path, "vault", VaultFolders, data.get("vault") or {}),
+                  wiki=_optional(path, data, "wiki", WikiSettings),
+                  people=_optional(path, data, "people", PeopleSettings),
+                  domains=_optional(path, data, "domains", DomainSettings),
+                  youtube_notes=_youtube_notes(path, data["youtube-notes"]) if "youtube-notes" in data else None,
                   **paths)
 
 
 def problems(cfg: Config, platform: str | None = None) -> list[str]:
-    """What's missing on disk for this config. `raw` and `state` may not exist yet: the tool makes them."""
+    """What's missing on disk for this config. `raw` and `state` may not exist yet: the tool makes them.
+    For "youtube-notes", each notes folder must exist too."""
     found = []
     if not cfg.vault.is_dir():
         found.append(f"paths.vault: no folder at {cfg.vault}")
     if not cfg.ffmpeg.is_file():
         found.append(f"paths.ffmpeg: no file at {cfg.ffmpeg}")
+    if platform == "youtube-notes" and cfg.youtube_notes is not None and cfg.vault.is_dir():
+        found += [f"youtube-notes.notes: no folder at {cfg.in_vault(n)}" for n in cfg.youtube_notes.notes
+                  if not cfg.in_vault(n).is_dir()]
     return found
 
 
