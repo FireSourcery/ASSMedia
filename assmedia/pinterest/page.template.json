@@ -1,15 +1,15 @@
 {
 	"schemaVersion": "0.1.0",
 	"name": "Pinterest",
-	"noteNameFormat": "{{title ?? grid_title ?? description|split:\"\\n\"|first ?? auto_alt_text ?? board.name}} {% if native_creator.username %}({{native_creator.username}}){% endif %}",
+	"noteNameFormat": "{{title ?? grid_title ?? description|split:\"\\n\"|first ?? auto_alt_text ?? board.name}} {% if native_creator.username and native_creator.username != pinner.username %}({{native_creator.username}}){% endif %}",
 	"properties": [
 		{"name": "type", "value": "source", "type": "text"},
 		{"name": "source_platform", "value": "Pinterest", "type": "text"},
 		{"name": "source_id", "value": "{{id}}", "type": "text"},
 		{"name": "source_url", "value": "https://www.pinterest.com/pin/{{id}}/", "type": "text"},
 		{"name": "title", "value": "{{title ?? grid_title ?? description|split:\"\\n\"|first ?? auto_alt_text ?? board.name}}", "type": "text"},
-		{"name": "source_author", "value": "{{native_creator.username}}", "type": "text"},
-		{"name": "source_author_name", "value": "{{native_creator.full_name}}", "type": "text"},
+		{"name": "source_author", "value": "{% if native_creator.username != pinner.username %}{{native_creator.username}}{% endif %}", "type": "text"},
+		{"name": "source_author_name", "value": "{% if native_creator.username != pinner.username %}{{native_creator.full_name}}{% endif %}", "type": "text"},
 		{"name": "published", "value": "", "type": "date"},
 		{"name": "saved", "value": "{{created_at|date:\"YYYY-MM-DD\" ?? tool.first_seen}}", "type": "date"},
 		{"name": "media", "value": "{{tool.media}}", "type": "text"},

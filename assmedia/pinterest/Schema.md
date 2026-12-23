@@ -47,7 +47,7 @@ Filled on all 500.
 | `layout`, `type` | text | Pinterest's own labels |
 
 ### `native_creator` and `pinner`: the accounts
-- **`native_creator`** (453 filled) is the account that made the pin, when Pinterest names one.
+- **`native_creator`** (453 filled) is the account that made the pin, when Pinterest names one. For a pin you made yourself from a web page, that is you, so the page names no author when it's the same account as `pinner`.
 - **`pinner`** (500 filled) is the account whose feed it is. On your own feed, that is you.
 
 Both have the same fields:

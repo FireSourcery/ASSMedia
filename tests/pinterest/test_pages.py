@@ -79,6 +79,16 @@ class PageTests(unittest.TestCase):
         make_pin(self.items, "111")
         self.assertEqual(self.build(), {"Night Lamp (lampco)": PAGE.format(raw=self.items.parent.as_uri())})
 
+    def test_a_pin_of_my_own_names_no_author(self):
+        """Pinterest gives the account itself as the creator of a pin it made from a web page."""
+        me = {"username": "me", "full_name": "My Name"}
+        make_pin(self.items, "1", title="Mine", native_creator=me, pinner=me)
+        make_pin(self.items, "2", title="Hers", pinner=me)
+        pages = self.build()
+        self.assertEqual(sorted(pages), ["Hers (lampco)", "Mine"])
+        self.assertIn("\nsource_author:\nsource_author_name:\n", pages["Mine"])
+        self.assertIn('\nsource_author: "lampco"\nsource_author_name: "Lamp & Co"\n', pages["Hers (lampco)"])
+
     def test_names_fall_back_in_order(self):
         blank = dict(title="", grid_title="", native_creator=None)
         make_pin(self.items, "1", title="", grid_title="Grid", native_creator=None)

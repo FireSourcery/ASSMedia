@@ -7,6 +7,7 @@ PIN = {
     "auto_alt_text": "a lamp on a table", "created_at": "Mon, 30 Nov 2026 12:00:00 +0000",
     "link": "https://shop.example/lamp", "count": 1, "board": {"name": "Gifts, for him"},
     "native_creator": {"username": "lampco", "full_name": "Lamp &amp; Co"},
+    "pinner": {"username": "me", "full_name": "My Name"},
     "rich_summary": {"display_description": "The shop's own words about this lamp."},
 }
 
