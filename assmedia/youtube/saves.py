@@ -44,14 +44,19 @@ def scan(cfg: Config) -> tuple[list[Save], list[str]]:
     return saves, incomplete
 
 
-def noted(cfg: Config) -> dict[str, Path]:
-    """The videos that have a clipped note: video id -> the note, by its link or its id property. The account's own
-    pages don't count, even when their folder is inside a notes folder."""
+def clipped_notes(cfg: Config) -> list[tuple[Path, dict, str | None, str]]:
+    """The clipped notes, as notes.video_notes gives them. The account's own pages don't count, even when their folder
+    is inside a notes folder."""
     if cfg.youtube_notes is None:
-        return {}
+        return []
     pages = cfg.in_vault(source_folder(cfg, "youtube"))
-    return {vid: path for path, props, _, vid in video_notes([cfg.in_vault(f) for f in cfg.youtube_notes.notes])
-            if not (props.get("source_platform") and pages in path.parents)}
+    return [note for note in video_notes([cfg.in_vault(f) for f in cfg.youtube_notes.notes])
+            if not (note[1].get("source_platform") and pages in note[0].parents)]
+
+
+def noted(cfg: Config) -> dict[str, Path]:
+    """The videos that have a clipped note: video id -> the note, by its link or its id property."""
+    return {vid: path for path, _, _, vid in clipped_notes(cfg)}
 
 
 def extra_saves(cfg: Config) -> list[Save]:

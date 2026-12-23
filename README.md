@@ -382,6 +382,7 @@ py -I <project>\assmedia.py youtube convert [--only <video id or note name>]
 - **What the note says itself wins** over the video's details, and any other property stays as it was written. The body isn't touched.
 - **The note as it was** is kept under `<state>\YouTube\convert-backup\<day>\`.
 - **A note that already has the new properties** gets only the ones it lacks. So a Web Clipper template can write as many of them as a web page can tell, and `convert` adds the rest.
+- **A note with two sets of properties** is made whole first. Versions before 2026-12-23 could put `type`, `video_id` and the player above the properties a note already had, when its text ended its lines differently.
 - **Skipped and named:** a note with a property the tool can't read safely, such as a nested one or a comment; one that names a video but holds no link to it; one you edited while it ran; and one whose video already has an account page.
 - **It needs `[youtube]`** in the config, for the page template it shares.
 

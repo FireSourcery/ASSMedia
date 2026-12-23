@@ -235,6 +235,33 @@ class ConvertTests(Case):
         self.assertIn("image_local", meta)
         self.assertNotIn("video_id", meta)
 
+    PLAYER = '<video controls preload="metadata" src="file:///X/AAAAAAAAAAA.mp4"></video>'
+
+    def test_a_second_set_of_properties_is_merged_back(self):
+        """An earlier youtube_notes.py put its own properties and the player above the ones a note already had, when
+        the note's text ended its lines differently."""
+        self.video(A)
+        first, body = CLIP.split("\n---\n", 1)
+        first = first.replace('type: "source"\nvideo_id: "AAAAAAAAAAA"', "").rstrip("\n")
+        body = body.split("\n\n", 1)[1]
+        self.note(first + '\ntype: "source"\nvideo_id: "AAAAAAAAAAA"\n---\n' + self.PLAYER + "\n\n" + body, name="Whole")
+        for cr, name in (("", "Damaged"), ("\r", "Damaged on Windows")):
+            top = f'---{cr}\ntype: "source"{cr}\nvideo_id: "AAAAAAAAAAA"{cr}\n---{cr}\n{self.PLAYER}{cr}\n{cr}\n'
+            path = self.note(top + first + "\n---\n" + body, name=name)
+            before = path.read_bytes()
+            self.convert(only=name)
+            self.convert(only="Whole")
+            whole = (self.vault / "Clips" / "Topic" / "Whole.md").read_bytes().decode("utf-8")
+            self.assertEqual(path.read_bytes().decode("utf-8").replace("\r\n", "\n"), whole)
+            kept = self.cfg.state / "YouTube" / "convert-backup" / "2026-12-23" / "Clips" / "Topic" / f"{name}.md"
+            self.assertEqual(kept.read_bytes(), before)
+
+    def test_a_rule_in_the_text_is_not_a_second_set_of_properties(self):
+        path = self.note(f'---\ntype: "source"\nvideo_id: "{A}"\n---\n{self.PLAYER}\n\n---\nmy own text\n\n---\nmore\n')
+        before = path.read_bytes()
+        self.assertEqual(self.convert()["unreadable"], 1)
+        self.assertEqual(path.read_bytes(), before)
+
     def test_a_note_whose_link_is_not_in_its_properties_is_named(self):
         path = self.note('---\ntype: "source"\nvideo_id: "AAAAAAAAAAA"\n---\n<video></video>\n\n' + CLIP)
         before = path.read_bytes()
