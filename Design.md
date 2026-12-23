@@ -367,7 +367,7 @@ Filtered to `wiki/sources/Instagram/`.
 
 ### Pinterest: `Bases/Pinterest Saves.base`
 
-Filtered to `source_platform: Pinterest`. Every view but "Recently saved" puts pinned pages first, "Needs tags" lists pages whose `tagged` is empty, and "Image wall" and "By board" group by `lists`. The wall is a plain cards view, because the Dynamic Views plugin doesn't draw `file:///` pictures.
+Filtered to `source_platform: Pinterest`. Every view but "Recently saved" puts pinned pages first, "Needs tags" lists pages whose `tagged` is empty, and "Image wall" and "By board" group by `lists`. The wall is a plain cards view. "Masonry" is the Dynamic Views plugin's, which draws `file:///` pictures only once it's patched.
 
 ## Config
 
