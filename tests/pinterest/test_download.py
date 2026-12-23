@@ -42,9 +42,9 @@ class DownloadTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
 
-    def download(self, account="me", run=lambda args: 0, full=False):
+    def download(self, account="me", run=lambda args: 0, full=False, boards=()):
         cfg = config_with(raw=self.root / "raw", state=self.root / "state", vault=self.root / "vault",
-                          pinterest=PinterestSettings(account))
+                          pinterest=PinterestSettings(account, boards=boards))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = cmd_download(cfg, full=full, run=run)
@@ -87,6 +87,17 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(calls[1:], [["--config-ignore", "-D", str(items / "1"), "-f", "1_01.{extension}", "https://i/736.jpg"]])
         self.assertIn("full size refused, took a smaller one: 1", out)
         self.assertIn("done: new 1, incomplete 2 (2, 3)", out)
+
+    def test_named_boards_are_read_whole_after_the_feed(self):
+        """A board's sections come after its own pins, so stopping at known pins would miss what's new in them."""
+        calls = []
+        code, out = self.download(run=lambda args: calls.append(args) or (4 if "gone" in args[-1] else 0), boards=("gone", "b-2"))
+        conf = str(self.root / "state" / "Pinterest" / "_crawl" / "gallery-dl.conf")
+        self.assertEqual(calls, [download_args(Path(conf), "me", False), ["-c", conf, "https://www.pinterest.com/me/gone/"],
+                                 ["-c", conf, "https://www.pinterest.com/me/b-2/"]])
+        self.assertEqual(code, 0)
+        self.assertIn("board gone: exit 4; check its name in [pinterest] boards", out)
+        self.assertIn("board b-2: exit 0\n", out)
 
     def test_full(self):
         calls = []

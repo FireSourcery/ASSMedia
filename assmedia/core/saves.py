@@ -59,6 +59,7 @@ class Platform:
     noted: Callable[[Config], dict[str, Path]] = lambda cfg: {}   # ids that have a clipped note already
     refresh: Callable[[str, Save], str] | None = None             # an existing page's text, brought up to date
     extra_saves: Callable[[Config], list[Save]] = lambda cfg: []  # downloads behind notes `scan` leaves out, for tagging
+    private: Callable[[Config], set[str]] = lambda cfg: set()     # ids whose text goes to a tagger only when asked
 
 
 def media_kind(save: Save) -> str:

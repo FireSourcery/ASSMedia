@@ -44,6 +44,7 @@ saved = "your_instagram_username"   # whose Saved feed `update` downloads
 
 [pinterest]
 saved = "your_pinterest_username"   # whose pins `download` reads
+# boards = ["travel-ideas"]         # your secret boards to download too, by the name in their address
 # template = "Templates/pinterest.json"   # your own page template; leave out for the one shipped with the tool
 
 [youtube]                        # an account's saved videos: the tool makes a page for each

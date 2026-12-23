@@ -14,7 +14,7 @@ from .concepts import WIKI_COMMANDS, cmd_concepts_apply, cmd_concepts_plan, cmd_
 from .config import Config, dirs
 from .paths import Paths, collections, page_index, vault_layout
 from .saves import Platform, cmd_pages
-from .tagging import cmd_tag_apply, cmd_tag_export
+from .tagging import cmd_tag_apply, cmd_tag_export, waiting_for_tags
 from .template import Template, TemplateError, find_knap, load_template, unknown_fields
 
 
@@ -55,6 +55,7 @@ def _parser(platform: Platform, extra: tuple[Command, ...]) -> argparse.Argument
     export = sub.add_parser("tag-export", help="write out the next pages that wait for tags")
     export.add_argument("name")
     export.add_argument("--limit", type=int, default=150)
+    export.add_argument("--private", action="store_true", help="include the pages from private boards")
     sub.add_parser("tag-apply", help="put a tags file onto its pages").add_argument("tags_file", type=Path)
     sub.add_parser("vocab", help="the names already in use, as JSON")
     sub.add_parser("concepts-plan").add_argument("name")
@@ -92,8 +93,11 @@ def _pending(cfg: Config, platform: Platform, p: Paths) -> int:
 def _tag(cfg: Config, platform: Platform, p: Paths, args: argparse.Namespace) -> int:
     saves = {s.id: s for s in (*platform.extra_saves(cfg), *platform.scan(cfg)[0])}
     if args.command == "tag-export":
-        out = cmd_tag_export(p, saves, args.name, args.limit)
+        hidden = set() if args.private else platform.private(cfg)
+        out = cmd_tag_export(p, saves, args.name, args.limit, hidden)
         print(f"exported {len(json.loads(out.read_text(encoding='utf-8')))} pages to {out}")
+        if left := sum(str(meta["source_id"]) in hidden for _, meta in waiting_for_tags(p)):
+            print(f"{left} private page{'s' if left > 1 else ''} left out; --private includes them")
         return 0
     try:
         counts, messages = cmd_tag_apply(p, saves, args.tags_file, date.today())

@@ -10,6 +10,7 @@ pages alone need none of them. A key left out of a table takes the default in it
 """
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -72,6 +73,7 @@ class InstagramSettings:
 @dataclass(frozen=True)
 class PinterestSettings:
     saved_account: str | None     # whose All Pins feed `download` reads
+    boards: tuple[str, ...] = ()  # boards the feed leaves out, such as secret ones, by the name in their address
     pages: str | None = None      # vault-relative folder of the pages; None: <[vault] sources>/Pinterest
     template: str | None = None   # vault-relative page template; None: the one shipped with the tool
 
@@ -166,8 +168,13 @@ def _known_keys(path: Path, name: str, section: dict, known: tuple[str, ...]) ->
 
 
 def _pinterest(path: Path, section: dict) -> PinterestSettings:
-    _known_keys(path, "pinterest", section, ("saved", "pages", "template"))
+    _known_keys(path, "pinterest", section, ("saved", "boards", "pages", "template"))
+    boards = section.get("boards", [])
+    if not isinstance(boards, list) or not all(isinstance(b, str) and re.fullmatch(r"[^\s/?#]+", b.strip()) for b in boards):
+        raise ValueError(f"{path}: pinterest.boards must be a list of board names as in their address, like "
+                         '"travel-ideas" in pinterest.com/<you>/travel-ideas/')
     return PinterestSettings(saved_account=_saved_account(path, "pinterest", section),
+                             boards=tuple(b.strip() for b in boards),
                              pages=_vault_key(path, "pinterest", section, "pages"),
                              template=_vault_key(path, "pinterest", section, "template"))
 

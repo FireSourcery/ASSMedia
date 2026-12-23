@@ -264,6 +264,17 @@ class CommandTests(SavesCase):
         self.assertIn("tagged 1, skipped 0, rejected 1", out)
         self.assertIn("999", out)
 
+    def test_private_pages_are_left_out_of_the_export(self):
+        self.run_cli("pages")
+        write_note(self.root / "vault" / "Pins", "Open", {"source_id": "222"})
+        self.platform = replace(self.platform, private=lambda cfg: {"111"})
+        exported = self.root / "state" / "Pinterest" / "build" / "export" / "b1.json"
+        code, out = self.run_cli("tag-export", "b1", "--limit", "1")
+        self.assertEqual((code, [r["id"] for r in json.loads(exported.read_text(encoding="utf-8"))]), (0, ["222"]))
+        self.assertIn("1 private page left out", out)
+        self.run_cli("tag-export", "b1", "--private")
+        self.assertEqual({r["id"] for r in json.loads(exported.read_text(encoding="utf-8"))}, {"111", "222"})
+
     def test_concept_commands_need_the_wiki(self):
         self.assertEqual(self.run_cli("concepts-plan", "a", cfg=replace(self.cfg, wiki=None))[0], 2)
         self.assertEqual(json.loads(self.run_cli("vocab")[1])["linked"], {})

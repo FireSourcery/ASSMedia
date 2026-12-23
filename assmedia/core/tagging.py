@@ -24,9 +24,15 @@ def _notes(p: Paths) -> list[tuple[Path, dict]]:
     return [(md, meta) for md, meta in notes_of(own) if meta.get("source_id")] if isinstance(own, Collection) else []
 
 
-def cmd_tag_export(p: Paths, saves: dict[str, Save], name: str, limit: int) -> Path:
-    """The next `limit` pages with no `tagged` date, earliest saved first, as what a tagger may read of each."""
-    waiting = [(md, meta) for md, meta in _notes(p) if not meta.get("tagged")]
+def waiting_for_tags(p: Paths) -> list[tuple[Path, dict]]:
+    """This platform's pages with no `tagged` date."""
+    return [(md, meta) for md, meta in _notes(p) if not meta.get("tagged")]
+
+
+def cmd_tag_export(p: Paths, saves: dict[str, Save], name: str, limit: int, leave_out: set[str] = frozenset()) -> Path:
+    """The next `limit` pages with no `tagged` date, earliest saved first, as what a tagger may read of each. The ids
+    in `leave_out` stay untagged."""
+    waiting = [(md, meta) for md, meta in waiting_for_tags(p) if str(meta["source_id"]) not in leave_out]
     waiting.sort(key=lambda item: (str(item[1].get("saved") or ""), item[0].stem))
     rows = []
     for md, meta in waiting[:limit]:

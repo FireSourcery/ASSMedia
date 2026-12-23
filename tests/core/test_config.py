@@ -241,6 +241,13 @@ class SavePlatformTests(ConfigTestCase):
                          ("me", "Pins", "T/pin.json"))
         self.assertIsNone(self.load("[pinterest]\n").pinterest.saved_account)
 
+    def test_pinterest_boards(self):
+        cfg = self.load('[pinterest]\nsaved = "me"\nboards = [" 2027-vision-board ", "more-ideas"]\n')
+        self.assertEqual(cfg.pinterest.boards, ("2027-vision-board", "more-ideas"))
+        self.assertEqual(self.load('[pinterest]\nsaved = "me"\n').pinterest.boards, ())
+        for bad in ('"one"', '["me/one"]', '["2027 Vision Board"]', '[""]', "[1]"):
+            self.refused(f"[pinterest]\nboards = {bad}\n", r"pinterest\.boards")
+
     def test_youtube_lists(self):
         url = "https://www.youtube.com/playlist?list=PL1"
         cfg = self.load(f'[youtube]\nlists = ["watch-later", "{url}"]\n')

@@ -1,7 +1,8 @@
-"""`download`, which you run: new pins from your All Pins feed, then what's waiting.
+"""`download`, which you run: new pins from your All Pins feed, then from the boards the config names, then what's
+waiting.
 
-The All Pins feed rather than each board's: its pins have plain numeric ids and the day they were pinned. A board's
-feed, read without a login, gave long encoded ids and no date, so using both could download a pin twice.
+The All Pins feed holds every public pin, with the day it was pinned. It leaves secret boards out, even for their
+owner, so each of those is read by its own address. A board's feed gives plain pin ids only to someone signed in.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from assmedia.core.savecli import save_paths
 from .pins import scan
 
 PINS_URL = "https://www.pinterest.com/{}/pins/"
+BOARD_URL = "https://www.pinterest.com/{}/{}/"
 TEMPLATE = Path(__file__).with_name("gallery-dl.conf")  # behaviour only; conf_values fills in the rest
 
 
@@ -36,6 +38,12 @@ def conf_values(cfg: Config) -> dict:
 def download_args(conf: Path, account: str, full: bool) -> list[str]:
     """gallery-dl's arguments for the feed; without `full`, it stops after 5 files it already has."""
     return ["-c", str(conf), *([] if full else ["--abort", "5"]), PINS_URL.format(account)]
+
+
+def board_args(conf: Path, account: str, board: str) -> list[str]:
+    """gallery-dl's arguments for one board, always read whole: its sections come after its own pins, so a stop at
+    files it already has would miss what's new in them. Those files aren't downloaded again."""
+    return ["-c", str(conf), BOARD_URL.format(account, board)]
 
 
 def _smaller_image(folder: Path) -> str | None:
@@ -71,10 +79,13 @@ def cmd_download(cfg: Config, *, full: bool, run=run_gallery_dl) -> int:
     conf = write_conf(TEMPLATE, conf_values(cfg), dirs(cfg, "pinterest").crawl / "gallery-dl.conf")
     try:
         code = run(download_args(conf, account, full))
+        print(f"download: exit {code}", flush=True)
+        for board in cfg.pinterest.boards:
+            code = run(board_args(conf, account, board))
+            print(f"board {board}: exit {code}" + ("; check its name in [pinterest] boards" if code else ""), flush=True)
     except OSError as exc:
         print(f"download: gallery-dl could not be started: {exc}", flush=True)
         return 2
-    print(f"download: exit {code}", flush=True)
     saves, incomplete = scan(cfg)
     if smaller := _fetch_smaller(dirs(cfg, "pinterest").items, incomplete, run):
         print(f"full size refused, took a smaller one: {smaller}", flush=True)

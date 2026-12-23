@@ -63,6 +63,7 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
 - **Instance data in git:** the repo tracks the tool, its tests and docs, and an example config, never `<raw>`, `<state>`, `logs\` or `assmedia.toml`. A vault kept in git holds no media either.
 - **A flagged account:** every request goes through gallery-dl with its default pacing, and only I run commands that use my browser login. Claude never does.
 - **Contact details gathered into the wiki:** a post's own text keeps any it has, word for word, on its own page. They do not go into the Vault's `People\`.
+- **Private pins sent to a tagger unasked:** a pin on a secret board stays out of `tag-export` unless `--private` is given. One Pinterest says nothing about counts as private.
 - **Tags from a machine's guess:** Pinterest's `auto_alt_text` may name a page, but is never evidence for a tag.
 - **Renamed pages:** a page name stays as true to its text as possible. Only characters that file names can't hold are changed, and pages aren't renamed afterwards.
 
@@ -404,7 +405,8 @@ Filtered to `source_platform: Pinterest`. Every view but "Recently saved" puts p
 ### Pinterest
 
 `assmedia\pinterest\gallery-dl.conf`, read by `download`:
-- **The All Pins feed,** not each board's. Its pins have plain numeric ids and the day they were pinned. A board's feed, read without a login, gave long encoded ids and no date, so using both could download a pin twice.
+- **The All Pins feed** for the public boards, because its pins carry the day they were pinned. It leaves secret boards out, even for their owner, so each board in `[pinterest] boards` is read by its own address. Signed in, both give a pin the same plain id, so a pin in both is one download.
+- **Only pins are kept:** a board's feed also holds blocks such as "More ideas", which the config's filter drops.
 - **Video pins** come as streams, so gallery-dl hands them to yt-dlp, with the config's ffmpeg.
 
 ## YouTube

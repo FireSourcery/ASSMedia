@@ -139,9 +139,10 @@ It runs two steps in a row, and prints a line after each:
 py -I <project>\assmedia.py pinterest download
 ```
 
-1. **Downloads new pins** from the All Pins feed of the account in `[pinterest] saved`: every board, newest first, until 5 files in a row are ones it already has. `--full` reads the whole feed.
-2. **Takes the next size down** for an image Pinterest refuses at full size, and says how many.
-3. **Reports:** `done: new N, incomplete N`, naming the incomplete pins. The next download usually finishes them.
+1. **Downloads new pins** from the All Pins feed of the account in `[pinterest] saved`: every public board, newest first, until 5 files in a row are ones it already has. `--full` reads the whole feed.
+2. **Reads the boards in `[pinterest] boards`,** each one whole. The feed leaves secret boards out, so name each one you want. A line per board gives its exit code; anything but 0 usually means the name is wrong.
+3. **Takes the next size down** for an image Pinterest refuses at full size, and says how many.
+4. **Reports:** `done: new N, incomplete N`, naming the incomplete pins. The next download usually finishes them.
 
 ### YouTube
 
@@ -259,6 +260,7 @@ py -I <project>\assmedia.py <platform> tag-apply <state>\<Platform>\build\tags\<
 - **What a rerun changes on a page:** `pages` adds a board or playlist the post has joined since to `lists`, and a video's player once the video is there. A list name you delete by hand comes back while the post is still in that list.
 - **A YouTube page may come before its video.** It then shows the YouTube embed, and the next `pages` after the video has arrived puts the player above it.
 - **A video you have clipped already** gets no second page. `pages` counts it under `noted`.
+- **Private pins stay out of `tag-export`,** so their text doesn't go to Claude: every pin not known to be on a public board. It says how many it left out, and `--private` includes them.
 - **What `tag-apply` changes:** only empty properties, and a `description` that is still the script's own line. What you set by hand stays.
 - **A page may move** into a subfolder of its pages folder and still count as its post's page. Outside that folder it isn't found, and the post gets a new one.
 - **A page with a property the tool can't read safely,** such as a nested one, is named and left as it is.
@@ -428,6 +430,7 @@ Once per machine or user. Why the tool and the instance are kept apart is in [De
      - `saved`: whose Saved feed `update` downloads. Without it, `update` refuses.
    - **`[pinterest]`:**
      - `saved`: whose pins `download` reads. Without it, `download` refuses.
+     - `boards`, optional: your secret boards to download too, each by the name in its address, such as `travel-ideas` in `pinterest.com/<you>/travel-ideas/`. Their pages go in a subfolder with the board's name.
      - `template`, optional: your own page template in the vault ([Page templates](#page-templates)).
    - **`[youtube]`:**
      - `lists`, required: `playlists` (every playlist but the next two), `watch-later`, `liked`, or the URL of a playlist.

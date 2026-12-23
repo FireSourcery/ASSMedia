@@ -1,11 +1,12 @@
 """pinterest.pins: downloaded pins as saves."""
 import tempfile
 import unittest
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
 from assmedia.core.config import PinterestSettings
-from assmedia.pinterest.pins import scan
+from assmedia.pinterest.pins import private, scan
 from tests.core.fixtures import config_with
 from tests.pinterest.fixtures import make_pin
 
@@ -67,6 +68,28 @@ class ScanTests(unittest.TestCase):
     def test_a_pin_with_no_files_is_complete(self):
         make_pin(self.items, "111", [])
         self.assertIsNone(self.one().picture)
+
+    def test_blocks_that_are_not_pins(self):
+        make_pin(self.items, "1", [], type="story")
+        make_pin(self.items, "2", type="pin")
+        saves, incomplete = scan(self.cfg)
+        self.assertEqual(([s.id for s in saves], incomplete), (["2"], []))
+
+    def test_secret_and_named_boards_get_a_folder(self):
+        cfg = replace(self.cfg, pinterest=PinterestSettings("me", boards=("named-board",)))
+        for pin_id, name, url, privacy in (("1", "Public", "/me/public/", "public"), ("2", "Named Board", "/me/named-board/", "public"),
+                                           ("3", "My Secret", "/me/my-secret/", "secret"), ("4", "Unsure", None, None)):
+            make_pin(self.items, pin_id, board={"name": name, "url": url, "privacy": privacy})
+        self.assertEqual({s.id: s.folder for s in scan(cfg)[0]}, {"1": "", "2": "Named Board", "3": "My Secret", "4": "Unsure"})
+
+    def test_private_pins(self):
+        """Anything not known to be public counts, a pin that's still incomplete too."""
+        for pin_id, privacy in (("1", "public"), ("2", "secret"), ("3", None)):
+            make_pin(self.items, pin_id, count=1 if pin_id != "2" else 5, board={"name": "B", "privacy": privacy})
+        make_pin(self.items, "4", board=None)
+        make_pin(self.items, "5")
+        (self.items / "5" / "5.json").write_text("{", encoding="utf-8")
+        self.assertEqual(private(self.cfg), {"2", "3", "4", "5"})
 
     def test_nothing_downloaded_yet(self):
         self.assertEqual(scan(self.cfg), ([], []))

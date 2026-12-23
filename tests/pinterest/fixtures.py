@@ -5,7 +5,7 @@ from pathlib import Path
 PIN = {
     "id": "111", "title": "Night Lamp", "grid_title": "Night Lamp", "description": "A lamp that glows for hours. #lamp",
     "auto_alt_text": "a lamp on a table", "created_at": "Mon, 30 Nov 2026 12:00:00 +0000",
-    "link": "https://shop.example/lamp", "count": 1, "board": {"name": "Gifts, for him"},
+    "link": "https://shop.example/lamp", "count": 1, "board": {"name": "Gifts, for him", "url": "/me/gifts-for-him/", "privacy": "public"},
     "native_creator": {"username": "lampco", "full_name": "Lamp &amp; Co"},
     "pinner": {"username": "me", "full_name": "My Name"},
     "rich_summary": {"display_description": "The shop's own words about this lamp."},
