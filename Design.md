@@ -99,7 +99,7 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
 - **Login:** the browser in `[gallery-dl] cookies`.
 - **Download record, log and failures:** under `<state>\<Platform>\_crawl\`.
 - **Output:** `<raw>\<Platform>\items\<id>\<id>_NN.<ext>`, plus the post's JSON from the metadata post-processor (event `post`, `skip: true`).
-- **What the tool pulls,** under `<raw>`, is laid out in the README's [On your disk](README.md#on-your-disk).
+- **What the tool pulls,** under `<raw>`, is laid out in the README's [On your disk](Vault/Tools/ASSMedia/README.md#on-your-disk).
 - **`raw` and `state` can be anywhere:** they're paths in the config. They may sit inside the project, as `raw\` and `state\`, which `.gitignore` covers.
 
 - **`assmedia\core\`:**
@@ -136,7 +136,7 @@ The tool holds only general behavior. Everything about one setup comes from the 
 - the `raw` and `state` folders, the vault, and ffmpeg
 - the browser gallery-dl reads the login from
 - `[vault]`: where the post pages go inside the vault. It has a default, the layout this document writes, so `wiki/sources/X` here means `<sources>/X`
-- the vault integrations, each on only when its table is there: `[wiki]` (entity and concept pages, with their `lists` and `aliases` switches), `[people]` and `[domains]` (with its `folders` switch). What each does is in "Tags, entities, concepts, domains", and its keys in the README's [Setup](README.md#setup)
+- the vault integrations, each on only when its table is there: `[wiki]` (entity and concept pages, with their `lists` and `aliases` switches), `[people]` and `[domains]` (with its `folders` switch). What each does is in "Tags, entities, concepts, domains", and its keys in the README's [Setup](Vault/Tools/ASSMedia/README.md#setup)
 - one section per platform: your own X accounts, and the account whose Instagram Saved feed `update` reads
 - `[youtube-notes]`: which folders hold YouTube notes, and where a note moves once its video is in, if anywhere
 
@@ -144,7 +144,7 @@ A platform with no section isn't set up. Its commands say so, and the other plat
 
 **Folders inside the vault are relative to it,** unlike `[paths]`, which are absolute. A vault keeps its layout wherever it sits, so only `vault` changes when it moves. A vault's layout differs from the default when, for example, its wiki sits in a module folder such as `Knowledge/wiki/`.
 
-The tool reads `assmedia.toml` beside `assmedia.py`, or the file `--config <path>` names. Its keys and how to fill them in are in the README's [Setup](README.md#setup). Data the tool makes goes under `raw` and `state`, never beside the code.
+The tool reads `assmedia.toml` beside `assmedia.py`, or the file `--config <path>` names. Its keys and how to fill them in are in the README's [Setup](Vault/Tools/ASSMedia/README.md#setup). Data the tool makes goes under `raw` and `state`, never beside the code.
 
 **The gallery-dl configs hold only behavior:** the per-subcategory blocks, filters, file names and post-processors. Before each run, the tool fills in the paths and the browser from `assmedia.toml` and writes the result to `<state>\<Platform>\_crawl\gallery-dl.conf`, which gallery-dl runs with.
 
@@ -371,7 +371,7 @@ Filtered to `wiki/sources/Instagram/`.
 
 **They share one download layer,** `assmedia\youtube\video.py`: the video id, the resolution rule, the yt-dlp command and the scrubbed info JSON. Both download into `<raw>\YouTube\items\<video_id>\`, so a video one feature pulled is never pulled again by the other. Everything that touches a note is in `notes.py`.
 
-**YouTube notes edits each note in place,** unless `[youtube-notes] pages` names a folder to move it into. In place, it adds only what's missing: the two properties, and a player when the note doesn't already play that video's file. So a rerun writes nothing, and a player that `relink` rewrote still counts. What it does to each note, and its options, are in the README's [YouTube notes](README.md#youtube-notes-you-run-this).
+**YouTube notes edits each note in place,** unless `[youtube-notes] pages` names a folder to move it into. In place, it adds only what's missing: the two properties, and a player when the note doesn't already play that video's file. So a rerun writes nothing, and a player that `relink` rewrote still counts. What it does to each note, and its options, are in the README's [YouTube notes](Vault/Tools/ASSMedia/README.md#youtube-notes-you-run-this).
 
 ## Other cases
 
@@ -404,7 +404,7 @@ Each piece of the docs lives in one place, and the others link to it:
 
 | Doc | Holds |
 |---|---|
-| [README.md](README.md) | what you get (the files on disk and the pages in the vault), commands, setup and run notes |
+| [README.md](Vault/Tools/ASSMedia/README.md) | what you get (the files on disk and the pages in the vault), commands, setup and run notes |
 | `Design.md` | what the tool does and why, the folder layout, what a page holds |
 | [X's](assmedia/x/Schema.md) and [Instagram's](assmedia/instagram/Schema.md) `Schema.md` | gallery-dl's native fields and the page properties |
 | [Tagging.md](Tagging.md) | tagging rules |
