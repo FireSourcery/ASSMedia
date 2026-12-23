@@ -34,6 +34,21 @@ Each batch is an export, `<state>\<Platform>\build\export\<name>.json`. The tagg
   "<shortcode>": {"title": "", "description": "", "people": [], "subjects": [], "themes": [], "creator_person": null, "domain": []}
   ```
 
+### Pinterest and YouTube
+
+The page exists already, named and filled in by a script, so the tags only add to it.
+
+- **Input:** a list of `{id, page, title, author, author_name, text, lists, hashtags, media, description}`, and `page_text` when the pin's linked page has a description of its own.
+- **Output:** the same fields as Instagram's, keyed by `id`, without `title`:
+
+  ```json
+  "<id>": {"description": "", "people": [], "subjects": [], "themes": [], "creator_person": null, "domain": []}
+  ```
+
+- **`title`** isn't used. The file is refused when an entry has one.
+- **`description`:** the script has usually taken a line from the post's own text. Give a sentence only when that line is empty or says nothing about the post, such as a lyric or a timestamp. Leave it `""` otherwise.
+- **Properties the user filled in by hand** are kept, whatever the tags say.
+
 ## The mechanical pass (X)
 
 `export` settles what has an exact answer before you tag, and suggests names for the rest. Each bookmark's `prefill` block has:
@@ -61,6 +76,11 @@ Each batch is an export, `<state>\<Platform>\build\export\<name>.json`. The tagg
 ### Instagram
 
 - **The text** is the caption.
+
+### Pinterest and YouTube
+
+- **The text** is `text`, `page_text` and `title`. A board's or playlist's name in `lists` says how the user filed the post. It can settle what an unclear text means, but isn't evidence by itself.
+- **Pinterest's `auto_alt_text`,** its guess at what an image shows, may have named the page. Such a title isn't evidence: when `text` and `page_text` are empty and the title reads like a description of a picture, tag nothing from it.
 
 ## Fields
 

@@ -4,18 +4,18 @@
                                      [--cookies]
 
 The notes are the ones in each [youtube-notes] `notes` folder, or any of its subfolders except hidden ones, whose
-`source` is a single YouTube video, such as the Web Clipper's captures. Each one gets, in this order:
+`source_url` or `source` is a single YouTube video, such as the Web Clipper's captures. Each one gets, in this order:
   1. its video, downloaded by video.fetch into <raw>/YouTube/items/<video_id>/
   2. a player first in its body, right after the frontmatter and before its YouTube embed, linking that file as a
      file:/// URI, like the X and Instagram pages. A player an earlier version put under the embed moves up
-  3. the properties `type: source` and `video_id`, where missing
+  3. the properties `type: source` and `source_id`, where missing (`video_id`, its earlier name, counts)
   4. with [youtube-notes] `pages` set, a move into that folder, keeping its file name, unless it's anywhere in that
      folder already. Without it, the note stays where it is, subfolder and all
 A failed download leaves the note as it was. A note already in the pages folder is never overwritten. A note that
 already has its player and properties isn't written again.
 
-The notes come first here: the user made them, and the tool only adds the video. Pulling an account's saved
-videos, where the tool would make the pages itself, is a separate feature; the two share video.py.
+The notes come first here: the user made them, and the tool only adds the video. An account's saved videos, where
+the tool makes the pages itself, are a separate feature (saves.py); the two share video.py.
 """
 from __future__ import annotations
 
@@ -46,23 +46,29 @@ def _notes_in(folder: Path) -> list[Path]:
                   if not any(part.startswith(".") for part in p.relative_to(folder).parts[:-1]))
 
 
-def find_notes(folders: list[Path]) -> list[Note]:
-    """Every note in the folders and their subfolders whose `source` is a YouTube video, folder by folder, by path.
-    A note that two overlapping folders both hold is found once."""
+def video_notes(folders: list[Path]) -> list[tuple[Path, dict, str | None, str]]:
+    """Every note in the folders and their subfolders that names a YouTube video, folder by folder, by path: its path,
+    its properties, the link, and the video id. The link is None when only an id property names the video."""
     found, seen = [], set()
-    for folder in folders:
-        for path in _notes_in(folder):
-            if path in seen:
-                continue
-            seen.add(path)
-            props = yamlfm.split(path.read_text(encoding="utf-8-sig"))[0]
-            vid = video_id(props.get("source"))
-            if vid:
-                kind = str(props.get("kind") or "").strip().lower()
-                found.append(Note(path=path, title=str(props.get("title") or path.stem),
-                                  video=Video(video_id=vid, url=str(props["source"]).strip(),
-                                              music_kind=kind == "music")))
+    for path in (path for folder in folders for path in _notes_in(folder)):
+        if path in seen:
+            continue
+        seen.add(path)
+        props = yamlfm.split(path.read_text(encoding="utf-8-sig"))[0]
+        url = next((u for u in (props.get("source_url"), props.get("source")) if video_id(u)), None)
+        vid = video_id(url) or props.get("source_id") or props.get("video_id")
+        if vid:
+            found.append((path, props, url, str(vid)))
     return found
+
+
+def find_notes(folders: list[Path]) -> list[Note]:
+    """Every note in the folders and their subfolders whose `source_url` or `source` is a YouTube video, folder by
+    folder, by path. A note that two overlapping folders both hold is found once."""
+    return [Note(path=path, title=str(props.get("title") or path.stem),
+                 video=Video(video_id=vid, url=url.strip(),
+                             music_kind=str(props.get("kind") or "").strip().lower() == "music"))
+            for path, props, url, vid in video_notes(folders) if url]
 
 
 def sibling_media(note: Path) -> Path | None:
@@ -71,7 +77,8 @@ def sibling_media(note: Path) -> Path | None:
 
 
 def _newline(text: str) -> str:
-    return "\r\n" if "\r\n" in text else "\n"
+    """How the note's first line ends. Text pasted into the body may end its lines another way."""
+    return "\r\n" if text.partition("\n")[0].endswith("\r") else "\n"
 
 
 def _frontmatter_end(lines: list[str]) -> int | None:
@@ -152,8 +159,10 @@ def add_properties(text: str, props: list[tuple[str, object]]) -> str:
 
 
 def embedded(text: str, vid: str, media: Path) -> str:
-    """The note's text with its properties and its player, each added only where missing."""
-    text = add_properties(text, [("type", "source"), ("video_id", vid)])
+    """The note's text with its properties and its player, each added only where missing. `video_id` is what earlier
+    versions wrote for `source_id`, so a note that has it needs no other."""
+    ids = [] if "video_id" in yamlfm.split(text)[0] else [("source_id", vid)]
+    text = add_properties(text, [("type", "source"), *ids])
     return place_player(text, vid, player(media))
 
 

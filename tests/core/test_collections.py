@@ -6,10 +6,11 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
-from assmedia.core.config import VaultFolders
+from assmedia.core.config import PinterestSettings, VaultFolders, YouTubeNotesSettings, YouTubeSettings
 from assmedia.core.paths import Paths, collections
-from assmedia.core.collection import collections_of, instagram, x
-from assmedia.core.concepts import cmd_concepts_apply, cmd_concepts_plan, cmd_vocab, embed_block, ensure_embed
+from assmedia.core.collection import collections_of, instagram, pinterest, x, youtube
+from assmedia.core.concepts import (cmd_concepts_apply, cmd_concepts_plan, cmd_vocab, embed_block, ensure_embed,
+                                    notes_of)
 from assmedia.core.yamlfm import split
 from tests.core.fixtures import config_with, make_paths, make_post_folder, write_note
 
@@ -245,6 +246,79 @@ class VaultOnlyXTests(CollectionTestCase):
         self.assertEqual(self.plan()["needs_embed_detail"], [{"path": str(page), "collection": "X"}])
 
     creators = SharedApplyTests.creators
+
+
+X_BLOCK = (
+    "## X bookmarks\n\n```base\nfilters:\n  and:\n"
+    '    - file.inFolder("wiki/sources/X")\n    - file.hasLink(this.file)\n'
+    "views:\n  - type: cards\n    name: Bookmarks\n    image: note.thumbnail\n    order:\n"
+    "      - file.name\n      - description\n```\n")
+
+
+class SavePlatformTests(CollectionTestCase):
+    """Pinterest pins and YouTube videos beside Instagram saves and X bookmarks."""
+
+    def setUp(self):
+        super().setUp()
+        root = Path(self._tmp.name)
+        self.clips = root / "vault" / "Clips"
+        self.pins = pinterest(root / "vault" / "pins", root / "pinitems", root / "pindata")
+        self.videos = youtube(root / "vault" / "videos", root / "ytitems", root / "ytdata", extra=(self.clips,))
+        self.p = replace(self.p, collections=(self.ig, self.xc, self.pins, self.videos))
+
+    def test_extra_folders_count_only_converted_notes(self):
+        write_note(self.clips / "a", "one", {"source_id": "v1", "people": ["[[Ann]]"]})
+        write_note(self.clips, "two", {"video_id": "v2", "people": ["[[Ann]]"]})
+        write_note(self.videos.pages, "three", {"source_id": "v3"})
+        self.assertEqual(sorted(path.stem for path, _ in notes_of(self.videos)), ["one", "three"])
+
+    def test_pages_inside_an_extra_folder_count_once(self):
+        nested = replace(self.videos, pages=self.clips / "Saves")
+        write_note(nested.pages, "one", {"source_id": "v1"})
+        self.assertEqual([path.stem for path, _ in notes_of(nested)], ["one"])
+
+    def test_a_name_on_a_pin_and_a_video_reaches_the_threshold(self):
+        for folder, name, code, text in ((self.pins.items, "111.json", "111", "a pin's text"),
+                                         (self.videos.items, "v1.info.json", "v1", "a video's text")):
+            (folder / code).mkdir(parents=True)
+            (folder / code / name).write_text(json.dumps({"description": text}), encoding="utf-8")
+        write_note(self.pins.pages, "Pin", {"source_id": "111", "subjects": ["[[Sabers]]"]})
+        write_note(self.clips / "a", "Clip", {"source_id": "v1", "subjects": ["[[Sabers]]"]})
+        entry, = self.plan()["new"]
+        self.assertEqual((entry["name"], entry["count"]), ("Sabers", 2))
+        self.assertEqual({(s["collection"], s["caption"]) for s in entry["saves"]},
+                         {("Pinterest", "a pin's text"), ("YouTube", "a video's text")})
+
+    def test_a_creators_profile_link(self):
+        self.pins.creators.parent.mkdir(parents=True)
+        self.pins.creators.write_text(json.dumps({"ann": "Ann Lee"}), encoding="utf-8")
+        for name, code in (("P1", "1"), ("P2", "2")):
+            write_note(self.pins.pages, name, {"source_id": code, "people": ["[[Ann Lee]]"]})
+        self.apply({"Ann Lee": {"kind": "person", "sentence": "An artist."}})
+        meta, body = split((self.p.entities / "Ann Lee.md").read_text(encoding="utf-8"))
+        self.assertEqual(meta["url"], "https://www.pinterest.com/ann/")
+        self.assertIn("## Pinterest saves", body)
+
+    def test_embeds_find_pages_by_platform_and_show_the_cover(self):
+        for c, name in ((self.pins, "Pinterest"), (self.videos, "YouTube")):
+            block = embed_block(c)
+            self.assertTrue(block.startswith(f"## {name} saves\n"))
+            self.assertIn(f'    - source_platform == "{name}"\n', block)
+            self.assertIn("    image: note.cover\n", block)
+
+    def test_x_and_instagram_embeds_are_unchanged(self):
+        self.assertEqual((embed_block(self.ig), embed_block(self.xc)), (INSTAGRAM_BLOCK, X_BLOCK))
+
+    def test_collections_come_from_the_config(self):
+        self.assertEqual([c.name for c in collections(config_with())], ["Instagram", "X"])
+        cfg = config_with(pinterest=PinterestSettings("me"), youtube=YouTubeSettings(("liked",), pages="YouTube/Saves"),
+                          youtube_notes=YouTubeNotesSettings(notes=("YouTube",), pages=None))
+        cols = collections(cfg)
+        self.assertEqual([c.name for c in cols], ["Instagram", "X", "Pinterest", "YouTube"])
+        self.assertEqual((cols[2].pages, cols[2].items), (Path("D:/v/wiki/sources/Pinterest"), Path("D:/m/raw/Pinterest/items")))
+        self.assertEqual(cols[2].extra, (Path("D:/v/wiki/sources/Pinterest"),))  # its subfolders
+        self.assertEqual((cols[3].pages, cols[3].extra),
+                         (Path("D:/v/YouTube/Saves"), (Path("D:/v/YouTube/Saves"), Path("D:/v/YouTube"))))
 
 
 if __name__ == "__main__":

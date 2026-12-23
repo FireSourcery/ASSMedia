@@ -13,8 +13,11 @@ from __future__ import annotations
 import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from urllib.parse import parse_qs, urlparse
 
-PLATFORMS = {"x": "X", "instagram": "Instagram"}  # command name -> folder name under raw and state
+PLATFORMS = {"x": "X", "instagram": "Instagram", "pinterest": "Pinterest",
+             "youtube": "YouTube"}  # command name -> folder name under raw and state
+YOUTUBE_LISTS = ("playlists", "watch-later", "liked")  # an account's lists, by the names the config gives them
 PATH_KEYS = ("raw", "state", "vault", "ffmpeg")
 TABLES = ("paths", "gallery-dl", "vault", "wiki", "people", "domains", "youtube-notes", *PLATFORMS)
 
@@ -57,11 +60,29 @@ class YouTubeNotesSettings:
 @dataclass(frozen=True)
 class XSettings:
     own_accounts: frozenset[str]  # the user's own X usernames, lowercase: never a creator person
+    pages: str | None = None      # vault-relative folder of the pages; None: <[vault] sources>/X
 
 
 @dataclass(frozen=True)
 class InstagramSettings:
     saved_account: str | None     # whose Saved feed `update` downloads
+    pages: str | None = None      # vault-relative folder of the pages; None: <[vault] sources>/Instagram
+
+
+@dataclass(frozen=True)
+class PinterestSettings:
+    saved_account: str | None     # whose All Pins feed `download` reads
+    pages: str | None = None      # vault-relative folder of the pages; None: <[vault] sources>/Pinterest
+    template: str | None = None   # vault-relative page template; None: the one shipped with the tool
+
+
+@dataclass(frozen=True)
+class YouTubeSettings:
+    """An account's saved videos. YouTube notes, which start from notes in the vault, are [youtube-notes]."""
+    lists: tuple[str, ...]        # YOUTUBE_LISTS names or playlist URLs; "playlists" is every playlist but the other two
+    folders: bool = False         # a new page goes in a subfolder named after its playlist
+    pages: str | None = None      # vault-relative folder of the pages; None: <[vault] sources>/YouTube
+    template: str | None = None   # vault-relative page template; None: the one shipped with the tool
 
 
 @dataclass(frozen=True)
@@ -78,6 +99,9 @@ class Config:
     people: PeopleSettings | None = None          # None: no [people], so people notes aren't consulted
     domains: DomainSettings | None = None         # None: no [domains], so pages get no `domain` links
     youtube_notes: YouTubeNotesSettings | None = None  # None: no [youtube-notes] section
+    pinterest: PinterestSettings | None = None    # None: no [pinterest] section
+    youtube: YouTubeSettings | None = None        # None: no [youtube] section
+    knap: Path | None = None                      # the Knap program; None: found on PATH
 
     def in_vault(self, folder: str) -> Path:
         """A vault-relative folder from the config, as a path."""
@@ -119,14 +143,61 @@ def _x(path: Path, section: dict) -> XSettings:
     own = section.get("own", [])
     if not isinstance(own, list) or not all(isinstance(a, str) for a in own):
         raise ValueError(f"{path}: x.own must be a list of usernames")
-    return XSettings(own_accounts=frozenset(a.strip().lower() for a in own if a.strip()))
+    return XSettings(own_accounts=frozenset(a.strip().lower() for a in own if a.strip()),
+                     pages=_vault_key(path, "x", section, "pages"))
+
+
+def _saved_account(path: Path, name: str, section: dict) -> str | None:
+    saved = section.get("saved")
+    if saved is not None and (not isinstance(saved, str) or not saved.strip()):
+        raise ValueError(f"{path}: {name}.saved must be a username")
+    return saved.strip() if saved else None
 
 
 def _instagram(path: Path, section: dict) -> InstagramSettings:
-    saved = section.get("saved")
-    if saved is not None and (not isinstance(saved, str) or not saved.strip()):
-        raise ValueError(f"{path}: instagram.saved must be a username")
-    return InstagramSettings(saved_account=saved.strip() if saved else None)
+    return InstagramSettings(saved_account=_saved_account(path, "instagram", section),
+                             pages=_vault_key(path, "instagram", section, "pages"))
+
+
+def _known_keys(path: Path, name: str, section: dict, known: tuple[str, ...]) -> None:
+    unknown = sorted(set(section) - set(known))
+    if unknown:
+        raise ValueError(f"{path}: {name}.{unknown[0]} isn't a known key (known: {', '.join(sorted(known))})")
+
+
+def _pinterest(path: Path, section: dict) -> PinterestSettings:
+    _known_keys(path, "pinterest", section, ("saved", "pages", "template"))
+    return PinterestSettings(saved_account=_saved_account(path, "pinterest", section),
+                             pages=_vault_key(path, "pinterest", section, "pages"),
+                             template=_vault_key(path, "pinterest", section, "template"))
+
+
+def _is_playlist(entry: str) -> bool:
+    url = urlparse(entry)
+    host = (url.hostname or "").lower()
+    return (host == "youtube.com" or host.endswith(".youtube.com")) and bool(parse_qs(url.query).get("list"))
+
+
+def _youtube(path: Path, section: dict) -> YouTubeSettings:
+    _known_keys(path, "youtube", section, ("lists", "folders", "pages", "template"))
+    folders = section.get("folders", False)
+    if not isinstance(folders, bool):
+        raise ValueError(f"{path}: youtube.folders must be true or false, not {folders!r}")
+    lists = section.get("lists")
+    if not isinstance(lists, list) or not lists:
+        raise ValueError(f"{path}: youtube.lists must be a list of {', '.join(YOUTUBE_LISTS)} or playlist URLs")
+    for entry in lists:
+        if not isinstance(entry, str) or not (entry.strip() in YOUTUBE_LISTS or _is_playlist(entry.strip())):
+            raise ValueError(f"{path}: youtube.lists: {entry!r} is neither {' nor '.join(YOUTUBE_LISTS)} nor a "
+                             "playlist's URL")
+    return YouTubeSettings(lists=tuple(e.strip() for e in lists), folders=folders,
+                           pages=_vault_key(path, "youtube", section, "pages"),
+                           template=_vault_key(path, "youtube", section, "template"))
+
+
+def _vault_key(path: Path, name: str, section: dict, key: str) -> str | None:
+    """An optional vault-relative key of one platform's section."""
+    return _in_vault(path, f"{name}.{key}", section[key]) if key in section else None
 
 
 def _in_vault(path: Path, key: str, value) -> str:
@@ -147,9 +218,7 @@ def _settings(path: Path, name: str, cls, section: dict):
     """One table as its dataclass: a str field is a folder inside the vault, a bool field a switch. Unknown keys
     are named, so a typo doesn't pass silently."""
     kinds = {f.name: type(f.default) for f in fields(cls)}
-    unknown = sorted(set(section) - set(kinds))
-    if unknown:
-        raise ValueError(f"{path}: {name}.{unknown[0]} isn't a known key (known: {', '.join(sorted(kinds))})")
+    _known_keys(path, name, section, tuple(kinds))
     values = {}
     for key, value in section.items():
         if kinds[key] is bool:
@@ -194,6 +263,8 @@ def load_config(path: Path) -> Config:
             raise ValueError(f"{path}: [{table}] must be a table")
     section = data.get("paths") or {}
     paths = {key: _absolute(path, f"paths.{key}", section.get(key)) for key in PATH_KEYS}
+    if "knap" in section:
+        paths["knap"] = _absolute(path, "paths.knap", section["knap"])
     cookies = (data.get("gallery-dl") or {}).get("cookies")
     if not isinstance(cookies, str) or not cookies.strip():
         raise ValueError(f"{path}: gallery-dl.cookies is missing (the browser you're signed in with)")
@@ -205,18 +276,21 @@ def load_config(path: Path) -> Config:
                   people=_optional(path, data, "people", PeopleSettings),
                   domains=_optional(path, data, "domains", DomainSettings),
                   youtube_notes=_youtube_notes(path, data["youtube-notes"]) if "youtube-notes" in data else None,
+                  pinterest=_pinterest(path, data["pinterest"]) if "pinterest" in data else None,
+                  youtube=_youtube(path, data["youtube"]) if "youtube" in data else None,
                   **paths)
 
 
 def problems(cfg: Config, platform: str | None = None) -> list[str]:
     """What's missing on disk for this config. `raw` and `state` may not exist yet: the tool makes them.
-    For "youtube-notes", each notes folder must exist too."""
+    For "youtube-notes" and "youtube", each notes folder must exist too: without it, a clipped video would get a second
+    page."""
     found = []
     if not cfg.vault.is_dir():
         found.append(f"paths.vault: no folder at {cfg.vault}")
     if not cfg.ffmpeg.is_file():
         found.append(f"paths.ffmpeg: no file at {cfg.ffmpeg}")
-    if platform == "youtube-notes" and cfg.youtube_notes is not None and cfg.vault.is_dir():
+    if platform in ("youtube-notes", "youtube") and cfg.youtube_notes is not None and cfg.vault.is_dir():
         found += [f"youtube-notes.notes: no folder at {cfg.in_vault(n)}" for n in cfg.youtube_notes.notes
                   if not cfg.in_vault(n).is_dir()]
     return found

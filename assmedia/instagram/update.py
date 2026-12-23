@@ -1,12 +1,8 @@
-"""`update`, which you run: download new saves from your Saved feed, then report what's waiting.
-
-gallery-dl is started as its own process without -I: it lives in the user site-packages, which `py -I` hides.
-"""
-import subprocess
-import sys
+"""`update`, which you run: download new saves from your Saved feed, then report what's waiting."""
 from pathlib import Path
 
 from assmedia.core.config import Config, dirs
+from assmedia.core.gallerydl import run_gallery_dl
 
 SAVED_URL = "https://www.instagram.com/{}/saved/"
 TEMPLATE = Path(__file__).with_name("gallery-dl.conf")  # behaviour only; conf_values fills in the rest
@@ -27,10 +23,6 @@ def conf_values(cfg: Config) -> dict:
 def download_args(conf: Path, account: str, full: bool) -> list[str]:
     """gallery-dl's arguments for the Saved feed; without `full`, it stops after 5 files it already has."""
     return ["-c", str(conf), *([] if full else ["--abort", "5"]), SAVED_URL.format(account)]
-
-
-def run_gallery_dl(args: list[str]) -> int:
-    return subprocess.run([sys.executable, "-m", "gallery_dl", *args]).returncode
 
 
 def cmd_update(p, account: str | None, *, full: bool, conf: Path, run=run_gallery_dl) -> int:

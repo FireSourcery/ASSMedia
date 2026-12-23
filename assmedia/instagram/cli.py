@@ -2,19 +2,18 @@
 import argparse
 import json
 import sys
-from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
 from assmedia.core.config import Config, dirs
 from assmedia.core.concepts import WIKI_COMMANDS, cmd_concepts_apply, cmd_concepts_plan, cmd_vocab, wiki_missing
-from assmedia.core.paths import (Paths, build_index, clean_names, collections, page_index, taken_names, vault_layout,
-                                  write_new)
+from assmedia.core.creators import clean, load_creators, resolve_creator, save_creators
+from assmedia.core.paths import Paths, build_index, collections, page_index, taken_names, vault_layout, write_new
 
 from .page import caption_block, choose_title, legacy_body_lines, media_block, render_page, thumb_ref
 from .post import Post, scan_items
 from .thumbs import make_thumb
-from assmedia.core.tags import Tags, canonical_domains, canonicalize, hub_names, load_tags, validate_name
+from assmedia.core.tags import hub_names, load_tags
 from assmedia.core.thumbs import ThumbError
 
 
@@ -57,29 +56,6 @@ def cmd_export(p: Paths, name: str, limit: int) -> Path:
     return out
 
 
-def _clean(tags: Tags, index: dict[str, str], hubs: dict[str, str]) -> Tags:
-    creator = None
-    if tags.creator_person:
-        validate_name(tags.creator_person)
-        creator = canonicalize(tags.creator_person, index)
-    return replace(tags, people=clean_names(tags.people, index),
-                   subjects=clean_names(tags.subjects, index),
-                   themes=clean_names(tags.themes, index), creator_person=creator,
-                   domain=canonical_domains(tags.domain, hubs))
-
-
-def _load_creators(p: Paths) -> dict[str, str]:
-    path = p.tagging / "creator-people.json"
-    return json.loads(_read(path)) if path.exists() else {}
-
-
-def _save_creators(p: Paths, mapping: dict[str, str]) -> None:
-    path = p.tagging / "creator-people.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(mapping, ensure_ascii=False, indent=1, sort_keys=True),
-                    encoding="utf-8", newline="\n")
-
-
 def cmd_build(p: Paths, tags_file: Path, today: date) -> tuple[dict[str, int], list[str]]:
     all_tags = load_tags(tags_file)
     by_code = {x.shortcode: x for x in scan_items(p.items)[0]}
@@ -87,7 +63,7 @@ def cmd_build(p: Paths, tags_file: Path, today: date) -> tuple[dict[str, int], l
     taken = taken_names(p)
     index = build_index(p)
     hubs = hub_names(p.domains)
-    creators = _load_creators(p)
+    creators = load_creators(p)
     counts = {"created": 0, "skipped": 0, "thumb_failed": 0}
     messages = []
     try:
@@ -95,21 +71,8 @@ def cmd_build(p: Paths, tags_file: Path, today: date) -> tuple[dict[str, int], l
                      messages, today)
     finally:
         if creators:
-            _save_creators(p, creators)
+            save_creators(p, creators)
     return counts, messages
-
-
-def _resolve_creator(code: str, post: Post, tags: Tags, creators: dict[str, str],
-                     messages: list[str]) -> Tags:
-    """Keep one name per creator username: an earlier mapping wins over a different new name."""
-    if not tags.creator_person:
-        return tags
-    mapped = creators.get(post.username)
-    if mapped and mapped.lower() != tags.creator_person.strip().lower():
-        messages.append(f"{code}: creator {post.username} is already mapped to {mapped!r}; "
-                        f"used that instead of {tags.creator_person!r}")
-        return replace(tags, creator_person=mapped)
-    return tags
 
 
 def _build_posts(p, all_tags, by_code, done, taken, index, hubs, creators, counts,
@@ -119,14 +82,14 @@ def _build_posts(p, all_tags, by_code, done, taken, index, hubs, creators, count
         if post is None:
             messages.append(f"{code}: no complete download in {p.items}")
             continue
-        raw_tags = _resolve_creator(code, post, raw_tags, creators, messages)
+        raw_tags = resolve_creator(code, post.username, raw_tags, creators, messages)
         if code in done:
             if raw_tags.creator_person and post.username not in creators:
                 creators[post.username] = raw_tags.creator_person.strip()
             counts["skipped"] += 1
             continue
         try:
-            tags = _clean(raw_tags, index, hubs)
+            tags = clean(raw_tags, index, hubs)
         except ValueError as exc:
             messages.append(f"{code}: {exc}")
             continue

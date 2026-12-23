@@ -51,11 +51,32 @@ def _save_pages(pages: Path):
             yield md, split(text)[0]
 
 
-def collect_links(pages: Path) -> dict[str, list[Path]]:
+def _extra_notes(c: Collection):
+    """The notes in the collection's `extra` folders, subfolders included, that carry its id property."""
+    if not c.extra:
+        return
+    seen = set(c.pages.glob("*.md")) if c.pages.exists() else set()
+    for folder in c.extra:
+        mds = [md for md in sorted(folder.rglob("*.md")) if md not in seen] if folder.exists() else []
+        seen.update(mds)
+        for md, text in zip(mds, fsread.read_all(mds)):
+            meta = split(text)[0]
+            if meta.get(c.id_property):
+                yield md, meta
+
+
+def notes_of(c: Collection):
+    """Each of the collection's notes with its properties: the pages in its folder, then its `extra` notes, so a
+    clipped note counts once it's converted."""
+    yield from _save_pages(c.pages)
+    yield from _extra_notes(c)
+
+
+def collect_links(pages: Path | Collection) -> dict[str, list[Path]]:
     """Name (first-seen spelling) -> save pages linking it from people/subjects/themes."""
     spelling: dict[str, str] = {}
     found: dict[str, list[Path]] = {}
-    for md, meta in _save_pages(pages):
+    for md, meta in notes_of(pages) if isinstance(pages, Collection) else _save_pages(pages):
         for field_name in LINK_FIELDS:
             for value in _as_list(meta.get(field_name)):
                 target = link_target(value)
@@ -72,7 +93,7 @@ def collect_all(cols) -> dict[str, list[Path]]:
     spelling: dict[str, str] = {}
     found: dict[str, list[Path]] = {}
     for c in cols:
-        for name, paths in collect_links(c.pages).items():
+        for name, paths in collect_links(c).items():
             spelling.setdefault(name.lower(), name)
             bucket = found.setdefault(name.lower(), [])
             bucket += [path for path in paths if path not in bucket]
@@ -82,7 +103,7 @@ def collect_all(cols) -> dict[str, list[Path]]:
 def _link_fields(cols) -> dict[str, list[str]]:
     fields: dict[str, list[str]] = {}
     for c in cols:
-        for _, meta in _save_pages(c.pages):
+        for _, meta in notes_of(c):
             for field_name in LINK_FIELDS:
                 for value in _as_list(meta.get(field_name)):
                     target = link_target(value)
@@ -131,17 +152,19 @@ def embed_block(c: Collection | None = None) -> str:
     """The embedded cards list of a collection's pages linking here; Instagram's when no collection is given."""
     heading, folder, view = ((c.heading, c.folder, c.view_name) if c else
                              (EMBED_HEADING, "wiki/sources/Instagram", "Saves"))
+    where = f'source_platform == "{c.platform}"' if c and c.platform else f'file.inFolder("{folder}")'
+    image = c.image_property if c else "thumbnail"
     return "\n".join([
         heading, "",
         "```base",
         "filters:",
         "  and:",
-        f'    - file.inFolder("{folder}")',
+        f"    - {where}",
         "    - file.hasLink(this.file)",
         "views:",
         "  - type: cards",
         f"    name: {view}",
-        "    image: note.thumbnail",
+        f"    image: note.{image}",
         "    order:",
         "      - file.name",
         "      - description",
@@ -231,7 +254,7 @@ def _captions(pairs: list[tuple[Collection, dict]]) -> list[str]:
     paths = []
     for c, meta in pairs:
         code = meta.get(c.id_property)
-        paths.append(c.items / str(code) / f"{code}.json" if code and c.items is not None else None)
+        paths.append(c.items / str(code) / c.item_file.format(code) if code and c.items is not None else None)
     wanted = list(dict.fromkeys(p for p in paths if p is not None))
     texts = dict(zip(wanted, fsread.read_texts(wanted)))
     out = []
@@ -248,7 +271,8 @@ def _captions(pairs: list[tuple[Collection, dict]]) -> list[str]:
 
 def _owners(cols) -> dict[Path, Collection]:
     """Each collection page -> its collection."""
-    return {md: c for c in cols if c.pages.exists() for md in c.pages.glob("*.md")}
+    owners = {md: c for c in cols if c.pages.exists() for md in c.pages.glob("*.md")}
+    return owners | {md: c for c in cols for md, _ in _extra_notes(c)}
 
 
 def layers(p: Paths) -> dict[str, Path]:
@@ -298,7 +322,7 @@ def _needs_embed(p: Paths, cols) -> list[tuple[Path, Collection]]:
     index = concept_index(wiki_dirs(p))
     candidates = []
     for c in cols:
-        for name in collect_links(c.pages):
+        for name in collect_links(c):
             canonical = index.get(name.lower())
             path = wiki.get(canonical.lower()) if canonical else None
             if path and (path, c) not in candidates:
@@ -415,7 +439,7 @@ def cmd_concepts_apply(p: Paths, file: Path, today: date) -> dict[str, int]:
     entries = json.loads(_read(file))
     cols = collections_of(p)
     links = {name.lower(): pages for name, pages in collect_all(cols).items()}
-    linked_by = {c.name: {n.lower() for n in collect_links(c.pages)} for c in cols}
+    linked_by = {c.name: {n.lower() for n in collect_links(c)} for c in cols}
     existing = concept_index(name_dirs(p))
     clashes = _conflicts(p, entries)
     hubs = hub_names(p.domains)

@@ -80,7 +80,7 @@ class EntryTests(unittest.TestCase):
     def test_unknown_platform_shows_usage(self):
         code, _, err = self.run_main(["tiktok", "pending"])
         self.assertEqual(code, 2)
-        self.assertIn("x|instagram|relink", err)
+        self.assertIn("x|instagram|pinterest|youtube|relink", err)
 
 
 if __name__ == "__main__":

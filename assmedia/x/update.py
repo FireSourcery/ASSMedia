@@ -5,12 +5,11 @@ config's `bookmark` block for the Bookmarks feed and its `tweet` block for the l
 log and failure list on the command line, so both keep their files from the two-config days.
 """
 import json
-import subprocess
-import sys
 from collections.abc import Callable
 from pathlib import Path
 
 from assmedia.core.config import Config, dirs
+from assmedia.core.gallerydl import run_gallery_dl
 
 from .cli import PENDING_LIST, XPaths, cmd_pending
 from .lookup import FAILED_LIST, lookup_state
@@ -58,10 +57,6 @@ def _urls(path: Path) -> int:
 
 def has_lookups(list_file: Path) -> bool:
     return _urls(list_file) > 0
-
-
-def run_gallery_dl(args: list[str]) -> int:
-    return subprocess.run([sys.executable, "-m", "gallery_dl", *args]).returncode
 
 
 def cmd_update(xp: XPaths, *, full: bool = False, lookups: Path | None = None,

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from assmedia.core.config import (PLATFORMS, DomainSettings, PeopleSettings, VaultFolders, WikiSettings,
                                     default_config_path, dirs, load_config, problems, split_config_arg)
+from assmedia.core.paths import source_folder
 
 ROOT = Path(__file__).resolve().parents[2]
 X_SECTION = '[x]\nown = ["Me", "other"]\n'
@@ -188,8 +189,10 @@ class YouTubeNotesTests(ConfigTestCase):
                 .replace('ffmpeg = "D:/tools/ffmpeg.exe"', f'ffmpeg = "{ffmpeg.as_posix()}"'))
         ok = load_config(self.write(text + table("youtube-notes", notes="YouTube")))
         self.assertEqual(problems(ok, "youtube-notes"), [])
+        self.assertEqual(problems(ok, "youtube"), [])
         bad = load_config(self.write(text + table("youtube-notes", notes=["YouTube", "Clippings"])))
-        self.assertEqual(problems(bad, "youtube-notes"), [f"youtube-notes.notes: no folder at {vault / 'Clippings'}"])
+        for platform in ("youtube-notes", "youtube"):  # without the folder, clipped videos would get second pages
+            self.assertEqual(problems(bad, platform), [f"youtube-notes.notes: no folder at {vault / 'Clippings'}"])
 
 
 class DirsTests(ConfigTestCase):
@@ -201,8 +204,76 @@ class DirsTests(ConfigTestCase):
                          (Path("D:/m/state/X/_crawl"), Path("D:/m/state/X/tagging"), Path("D:/m/state/X/build")))
 
     def test_platform_folders(self):
-        self.assertEqual(PLATFORMS, {"x": "X", "instagram": "Instagram"})
+        self.assertEqual(PLATFORMS, {"x": "X", "instagram": "Instagram", "pinterest": "Pinterest",
+                                     "youtube": "YouTube"})
         self.assertEqual(dirs(load_config(self.write(SAMPLE)), "instagram").items, Path("D:/m/raw/Instagram/items"))
+
+
+class SavePlatformTests(ConfigTestCase):
+    """[pinterest], [youtube], each platform's `pages` and `template`, and [paths] knap."""
+
+    def load(self, extra: str, base: str = SAMPLE):
+        return load_config(self.write(base + "\n" + extra))
+
+    def refused(self, extra: str, message: str):
+        with self.assertRaisesRegex(ValueError, message):
+            self.load(extra)
+
+    def test_left_out_means_not_set_up(self):
+        cfg = self.load("")
+        self.assertEqual((cfg.pinterest, cfg.youtube, cfg.knap), (None, None, None))
+
+    def test_platform_pages_override_the_default(self):
+        cfg = self.load('[pinterest]\nsaved = "me"\n',
+                        SAMPLE.replace(IG_SECTION, IG_SECTION + 'pages = "Saves/IG"\n'))
+        self.assertEqual(cfg.instagram.saved_account, "me")
+        self.assertEqual(source_folder(cfg, "instagram"), "Saves/IG")
+        self.assertEqual(source_folder(cfg, "pinterest"), "wiki/sources/Pinterest")
+        self.assertEqual(source_folder(cfg, "x"), "wiki/sources/X")
+
+    def test_pages_folder_works_without_the_platform_section(self):
+        cfg = load_config(self.write(SAMPLE.replace(X_SECTION, "")))
+        self.assertEqual(source_folder(cfg, "x"), "wiki/sources/X")
+
+    def test_pinterest_keys(self):
+        cfg = self.load('[pinterest]\nsaved = " me "\npages = "Pins/"\ntemplate = "T/pin.json"\n')
+        self.assertEqual((cfg.pinterest.saved_account, cfg.pinterest.pages, cfg.pinterest.template),
+                         ("me", "Pins", "T/pin.json"))
+        self.assertIsNone(self.load("[pinterest]\n").pinterest.saved_account)
+
+    def test_youtube_lists(self):
+        url = "https://www.youtube.com/playlist?list=PL1"
+        cfg = self.load(f'[youtube]\nlists = ["watch-later", "{url}"]\n')
+        self.assertEqual(cfg.youtube.lists, ("watch-later", url))
+
+    def test_every_playlist_and_a_folder_for_each(self):
+        cfg = self.load('[youtube]\nlists = ["playlists", "watch-later"]\nfolders = true\n')
+        self.assertEqual((cfg.youtube.lists, cfg.youtube.folders), (("playlists", "watch-later"), True))
+        self.assertIs(self.load('[youtube]\nlists = ["playlists"]\n').youtube.folders, False)
+        self.refused('[youtube]\nlists = ["playlists"]\nfolders = "yes"\n', r"youtube\.folders")
+
+    def test_youtube_list_must_be_known_or_a_playlist(self):
+        for bad in ('["history"]', '["https://www.youtube.com/watch?v=abc"]', '["https://x.y/?list=PL1"]', "[]", '"liked"'):
+            self.refused(f"[youtube]\nlists = {bad}\n", r"youtube\.lists")
+        self.refused("[youtube]\n", r"youtube\.lists")
+
+    def test_folders_outside_the_vault_are_refused(self):
+        self.refused('[pinterest]\npages = "../x"\n', r"pinterest\.pages")
+        self.refused('[youtube]\nlists = ["liked"]\ntemplate = "D:/t.json"\n', r"youtube\.template")
+
+    def test_a_misspelled_key_is_named(self):
+        self.refused('[pinterest]\nsave = "me"\n', r"pinterest\.save isn't a known key")
+
+    def test_youtube_and_youtube_notes_are_separate(self):
+        cfg = self.load(table("youtube-notes", notes="YouTube"))
+        self.assertIsNone(cfg.youtube)
+        self.assertIsNotNone(cfg.youtube_notes)
+
+    def test_knap_is_an_optional_absolute_path(self):
+        line = 'ffmpeg = "D:/tools/ffmpeg.exe"\n'
+        self.assertEqual(self.load("", SAMPLE.replace(line, line + 'knap = "D:/n/knap.cmd"\n')).knap, Path("D:/n/knap.cmd"))
+        with self.assertRaisesRegex(ValueError, r"paths\.knap must be an absolute path"):
+            self.load("", SAMPLE.replace(line, line + 'knap = "knap"\n'))
 
 
 class ProblemTests(ConfigTestCase):
@@ -243,6 +314,8 @@ class OtherTests(unittest.TestCase):
         cfg = load_config(ROOT / "assmedia.example.toml")
         self.assertIsNotNone(cfg.x)
         self.assertIsNotNone(cfg.instagram)
+        self.assertIsNotNone(cfg.pinterest)
+        self.assertIsNotNone(cfg.youtube)
 
 
 if __name__ == "__main__":

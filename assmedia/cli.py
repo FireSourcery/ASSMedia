@@ -1,4 +1,4 @@
-"""assmedia.py's dispatcher: `x <command>`, `instagram <command>`, or `relink <pages> <old> <new>`.
+"""assmedia.py's dispatcher: `<platform> <command>` for each of PLATFORMS, or `relink <pages> <old> <new>`.
 
 The platform commands read assmedia.toml (or --config <path>) first: a config problem, or a platform the config
 doesn't set up, stops with one `assmedia:` line per problem and exit code 2. `relink` needs no config.
@@ -10,7 +10,7 @@ import sys
 
 from assmedia.core.config import PLATFORMS, default_config_path, load_config, problems, split_config_arg
 
-USAGE = "usage: assmedia.py [--config <toml>] <x|instagram|relink> ..."
+USAGE = f"usage: assmedia.py [--config <toml>] <{'|'.join((*PLATFORMS, 'relink'))}> ..."
 
 
 def _fail(*lines: str) -> int:

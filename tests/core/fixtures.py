@@ -1,20 +1,36 @@
 """Helpers shared by the core tests and the platforms' tests."""
 import json
+import shutil
 from pathlib import Path
 
-from assmedia.core.config import (Config, DomainSettings, InstagramSettings, PeopleSettings, VaultFolders,
-                                  WikiSettings, XSettings, YouTubeNotesSettings)
+from assmedia.core.config import (Config, DomainSettings, InstagramSettings, PeopleSettings, PinterestSettings,
+                                  VaultFolders, WikiSettings, XSettings, YouTubeNotesSettings, YouTubeSettings,
+                                  default_config_path, load_config)
 
 _UNSET = object()
+
+
+def knap_program() -> Path | None:
+    """Knap, for the tests that render for real: the instance config's, else the one on PATH, else None."""
+    path = default_config_path()
+    try:
+        found = load_config(path).knap if path.is_file() else None
+    except ValueError:
+        found = None
+    if found is None and (on_path := shutil.which("knap")):
+        found = Path(on_path)
+    return found if found is not None and found.is_file() else None
 
 
 def config_with(raw="D:/m/raw", state="D:/m/state", vault="D:/v", ffmpeg="D:/tools/ffmpeg.exe",
                 cookies="firefox", x=_UNSET, instagram=_UNSET, folders: VaultFolders | None = None,
                 wiki=_UNSET, people=_UNSET, domains=_UNSET,
-                youtube_notes: YouTubeNotesSettings | None = None) -> Config:
+                youtube_notes: YouTubeNotesSettings | None = None, pinterest: PinterestSettings | None = None,
+                youtube: YouTubeSettings | None = None, knap: Path | None = None) -> Config:
     """A Config with no file behind it: both platforms and every vault integration set up, with their defaults.
     Pass x=None, instagram=None, wiki=None, people=None or domains=None for no section. `folders` is the [vault]
-    table (the default when left out), `youtube_notes` the [youtube-notes] one."""
+    table (the default when left out), `youtube_notes` the [youtube-notes] one. `pinterest`, `youtube` and `knap` are
+    left out unless given."""
     return Config(raw=Path(raw), state=Path(state), vault=Path(vault), ffmpeg=Path(ffmpeg), cookies=cookies,
                   x=XSettings(own_accounts=frozenset({"me"})) if x is _UNSET else x,
                   instagram=(InstagramSettings(saved_account="me")
@@ -23,7 +39,7 @@ def config_with(raw="D:/m/raw", state="D:/m/state", vault="D:/v", ffmpeg="D:/too
                   wiki=WikiSettings() if wiki is _UNSET else wiki,
                   people=PeopleSettings() if people is _UNSET else people,
                   domains=DomainSettings() if domains is _UNSET else domains,
-                  youtube_notes=youtube_notes)
+                  youtube_notes=youtube_notes, pinterest=pinterest, youtube=youtube, knap=knap)
 
 
 def write_note(folder: Path, name: str, props: dict, body: str = "") -> Path:

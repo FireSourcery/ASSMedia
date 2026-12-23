@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 KeyPath = tuple[str | int, ...]
@@ -34,3 +36,8 @@ def write_conf(template_path: Path, values: dict[KeyPath, object], out: Path) ->
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(conf, indent=4, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return out
+
+
+def run_gallery_dl(args: list[str]) -> int:
+    """gallery-dl as its own process, without -I: it lives in the user site-packages, which `py -I` hides."""
+    return subprocess.run([sys.executable, "-m", "gallery_dl", *args]).returncode

@@ -1,7 +1,6 @@
 """Downloading one YouTube video with yt-dlp: what every YouTube feature shares.
 
-YouTube notes (notes.py) use it now, and a feature that pulls an account's saved videos would use it too. A
-video goes to <raw>/YouTube/items/<video_id>/ as <video_id>.mp4 and <video_id>.info.json, yt-dlp's metadata with
+YouTube notes (notes.py) and an account's saved videos (download.py) both use it. A video goes to <raw>/YouTube/items/<video_id>/ as <video_id>.mp4 and <video_id>.info.json, yt-dlp's metadata with
 the expiring stream URLs taken out, so a video pulled by one feature is never downloaded again by another.
 Resolution: the native upload's, up to 4K, except a long music video (YouTube category Music, or the caller says
 it's music, and 20 minutes or more), which is capped at 1080p. yt-dlp runs as `<python> -m yt_dlp`, without -I,
@@ -38,6 +37,7 @@ LONG_MUSIC_SECONDS = 20 * 60
 MUSIC_MAX_HEIGHT = 1080
 MAX_HEIGHT = 2160                # everything else: native up to 4K, so a rare 8K upload doesn't come down at 8K
 META_PRINT = "%(duration)s|%(categories)j"
+PACE = ("-t", "sleep")           # yt-dlp's own preset: waits between requests and before each download
 
 # Keys of yt-dlp's info JSON that hold signed stream URLs (they expire within hours and carry the requesting
 # IP address) or bulk that nothing reads. Everything else, title, channel, description and chapters, stays.
@@ -134,8 +134,10 @@ def format_spec(max_height: int | None) -> str:
 
 
 def ytdlp_command(python: str, video: Video, item_dir: Path, ffmpeg: Path, max_height: int | None = None,
-                  cookies: str | None = None, probe: bool = False) -> list[str]:
-    """The yt-dlp command for one video. `probe` only prints what would be downloaded."""
+                  cookies: str | None = None, probe: bool = False, write_info: bool = True,
+                  pace: bool = False) -> list[str]:
+    """The yt-dlp command for one video. `probe` only prints what would be downloaded; `pace` waits before it, for
+    runs of many videos."""
     cmd = [python, "-m", "yt_dlp", "--no-playlist", "--ffmpeg-location", str(ffmpeg),
            "-f", format_spec(max_height), "--merge-output-format", "mp4"]
     if cookies:
@@ -144,8 +146,8 @@ def ytdlp_command(python: str, video: Video, item_dir: Path, ffmpeg: Path, max_h
         cmd += ["--simulate", "--print",
                 "%(format_id)s|%(resolution)s|%(vcodec)s|%(acodec)s|%(filesize,filesize_approx)s|%(duration)s"]
     else:
-        cmd += ["--newline", "--write-info-json", "--no-write-playlist-metafiles",
-                "-P", str(item_dir), "-o", "%(id)s.%(ext)s"]
+        cmd += ["--newline", *(["--write-info-json", "--no-write-playlist-metafiles"] if write_info else []),
+                *(PACE if pace else []), "-P", str(item_dir), "-o", "%(id)s.%(ext)s"]
     return cmd + ["--", video.url]
 
 
@@ -194,19 +196,21 @@ class Fetched:
 
 def fetch(video: Video, d: Dirs, ffmpeg: Path, *, dry_run: bool = False, max_height: int | None = None,
           cookies: str | None = None, python: str = sys.executable, run: Runner = _run, probe: Probe = _capture,
-          out=_print) -> Fetched:
+          out=_print, meta: Meta | None = None, write_info: bool = True, pace: bool = False) -> Fetched:
     """Download one video into <items>/<video_id>/, unless it's there already. A dry run prints the format yt-dlp
-    would pick, with its size, and downloads nothing. `cookies` is the browser to sign in with, or None."""
+    would pick, with its size, and downloads nothing. `cookies` is the browser to sign in with, or None. `meta` is
+    the video's length and categories when they're known already, and `write_info=False` leaves its info JSON alone."""
     item_dir = d.items / video.video_id
     have = media_file(item_dir, video.video_id)
     if have:
         out(f"  already downloaded as {have.name}")
     else:
         d.crawl.mkdir(parents=True, exist_ok=True)
-        code, text = probe(meta_command(python, video, cookies), d.crawl)
-        meta = parse_meta(text) if code == 0 else None
         if meta is None:
-            return Fetched(None, f"yt-dlp couldn't read the video (exit {code})")
+            code, text = probe(meta_command(python, video, cookies), d.crawl)
+            meta = parse_meta(text) if code == 0 else None
+            if meta is None:
+                return Fetched(None, f"yt-dlp couldn't read the video (exit {code})")
         height, why = pick_height(video, meta, max_height)
         out(f"  {why}")
         if dry_run:
@@ -214,10 +218,11 @@ def fetch(video: Video, d: Dirs, ffmpeg: Path, *, dry_run: bool = False, max_hei
             run(ytdlp_command(python, video, item_dir, ffmpeg, height, cookies, probe=True), d.crawl)
             return Fetched(None, None)
         item_dir.mkdir(parents=True, exist_ok=True)
-        code = run(ytdlp_command(python, video, item_dir, ffmpeg, height, cookies), d.crawl)
+        code = run(ytdlp_command(python, video, item_dir, ffmpeg, height, cookies, write_info=write_info, pace=pace),
+                   d.crawl)
         have = media_file(item_dir, video.video_id)
         if code != 0 or have is None:
             return Fetched(None, f"yt-dlp exited {code}")
-    if not dry_run:
+    if not dry_run and write_info:
         scrub_info_file(item_dir / f"{video.video_id}.info.json")
     return Fetched(have, None)

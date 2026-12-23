@@ -3,7 +3,7 @@
 
 What ASSMedia does and why, how its folders are laid out, and what a page holds. 
 
-ASSMedia turns the posts you save on social media into pages in an Obsidian vault: X bookmarks and Instagram saves so far, one platform at a time, each through gallery-dl and your own browser login. Beside them, YouTube notes downloads the videos that notes already in the vault link, and embeds each one in its note ([YouTube](#youtube)).  
+ASSMedia turns the posts you save on social media into pages in an Obsidian vault: X bookmarks, Instagram saves, Pinterest pins and the videos in a YouTube account's lists, one platform at a time, each through gallery-dl or yt-dlp and your own browser login. Beside them, YouTube notes downloads the videos that notes already in the vault link, and embeds each one in its note ([YouTube](#youtube)).  
 
 ## Intent
 
@@ -33,7 +33,7 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
 - **Transcription:** no OCR, speech-to-text or image analysis. What a post is about comes only from text: its caption or tweet, a thread, a quoted tweet, an X Article, hashtags and the creator. A post with no text goes to "Needs tags", and I fill it in by hand.
 - **Media inside the vault, phone sync:** videos and images stay under `<raw>`. Moving them later only changes the pages' media links, which `assmedia.py relink` rewrites.
 - **Routine "is it still online" checks:** see `online` in the schemas.
-- **New page properties:** each platform's `Schema.md` records the mapping as it is. Extra properties are a later decision.
+- **New properties on X and Instagram pages:** their `Schema.md` records the mapping as it is. The properties the [templated platforms](#two-ways-a-page-is-made) added are a later step for them.
 - **Linked web pages:** links in posts stay links. They aren't fetched.
 - **Edits on the platform:** once a post's page is written, later edits aren't picked up.
 
@@ -47,6 +47,14 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
 
 - **Instagram collections:** which saved collection a post belongs to isn't recorded.
 
+### Pinterest
+
+- **Related pins, searches and other people's boards:** only the account's own pins.
+
+### YouTube
+
+- **Captions and transcripts** of an account's videos. Clipped notes keep the transcripts they have.
+
 ## Anti-goals (failure even if it technically works)
 
 - **Invented tags:** a `people`, `subjects` or `themes` entry the post's text doesn't support. If the text names nothing, the fields stay empty.
@@ -55,6 +63,7 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
 - **Instance data in git:** the repo tracks the tool, its tests and docs, and an example config, never `<raw>`, `<state>`, `logs\` or `assmedia.toml`. A vault kept in git holds no media either.
 - **A flagged account:** every request goes through gallery-dl with its default pacing, and only I run commands that use my browser login. Claude never does.
 - **Contact details gathered into the wiki:** a post's own text keeps any it has, word for word, on its own page. They do not go into the Vault's `People\`.
+- **Tags from a machine's guess:** Pinterest's `auto_alt_text` may name a page, but is never evidence for a tag.
 - **Renamed pages:** a page name stays as true to its text as possible. Only characters that file names can't hold are changed, and pages aren't renamed afterwards.
 
 ### X
@@ -65,7 +74,7 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
 ## How it works
 
 1. **Update (you):** one command per platform downloads new posts and reports what's waiting. For X, it also queues and runs the thread lookups. On a new instance, `update --full` downloads everything.
-2. **Process (Claude):** in batches of up to about 150:
+2. **Process (Claude),** on X and Instagram, in batches of up to about 150. Pinterest's and YouTube's order differs ([Two ways a page is made](#two-ways-a-page-is-made)):
    - tag each post from its text (for X, a mechanical pass first settles what has an exact answer)
    - write its page and thumbnail
    - create the entity and concept pages that enough posts link to, each with a one-line `description`
@@ -86,14 +95,16 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
     core\                              what every platform shares (below)
     x\                                 X's code, gallery-dl configs and Schema.md
     instagram\                         Instagram's code, gallery-dl config and Schema.md
-    youtube\                           video.py: one video's download, for every YouTube feature; notes.py: YouTube notes
-  tests\                               core\, x\, instagram\, youtube\, and instance\ for your own config
+    pinterest\                         Pinterest's code, gallery-dl config, page template and Schema.md
+    youtube\                           video.py: one video's download, for every YouTube feature; notes.py: YouTube notes; download.py, saves.py: an account's videos; page template and Schema.md
+  tests\                               core\, x\, instagram\, pinterest\, youtube\, and instance\ for your own config
   logs\                                finished records (not tracked)
 
 <state>\                          what the tool keeps for itself ([paths] state; not tracked)
   X\  _crawl\  tagging\  build\
   Instagram\  _crawl\  tagging\  build\
-  YouTube\  _crawl\                   yt-dlp's working folder
+  Pinterest\  _crawl\  tagging\  build\
+  YouTube\  _crawl\  tagging\  build\   _crawl is yt-dlp's working folder
 ```
  
 - **Login:** the browser in `[gallery-dl] cookies`.
@@ -111,6 +122,7 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
   - thumbnails
   - the parallel reader
   - the filled-in gallery-dl configs
+  - the templated platforms' stages: `template.py`, `saves.py` (pages), `tagging.py` and `savecli.py` (their commands)
   - `relink`
   - the config loader
 
@@ -126,7 +138,8 @@ A platform's code imports the core, never another platform's code.
 <raw>\                            what the tool pulls ([paths] raw; not tracked)
   X\  items\<tweet_id>\  threads\  thumbs\<tweet_id>.jpg
   Instagram\  items\<shortcode>\  thumbs\<shortcode>.jpg
-  YouTube\  items\<video_id>\         <video_id>.mp4 and <video_id>.info.json
+  Pinterest\  items\<pin_id>\  thumbs\<pin_id>.jpg
+  YouTube\  items\<video_id>\  lists\<list_id>.json  thumbs\<video_id>.jpg
 ```
 - **`items\` and `thumbs\` are linked from the pages,** as `file:///` URIs. If they move, `assmedia.py relink` rewrites the links. No command rebuilds thumbnails.
 
@@ -137,7 +150,7 @@ The tool holds only general behavior. Everything about one setup comes from the 
 - the browser gallery-dl reads the login from
 - `[vault]`: where the post pages go inside the vault. It has a default, the layout this document writes, so `wiki/sources/X` here means `<sources>/X`
 - the vault integrations, each on only when its table is there: `[wiki]` (entity and concept pages, with their `lists` and `aliases` switches), `[people]` and `[domains]` (with its `folders` switch). What each does is in "Tags, entities, concepts, domains", and its keys in the README's [Setup](Vault/Tools/ASSMedia/README.md#setup)
-- one section per platform: your own X accounts, and the account whose Instagram Saved feed `update` reads
+- one section per platform: your own X accounts, the accounts whose Instagram Saved feed and Pinterest pins are read, and where each platform's pages go if not in the default folder
 - `[youtube-notes]`: which folders hold YouTube notes, and where a note moves once its video is in, if anywhere
 
 A platform with no section isn't set up. Its commands say so, and the other platform's still work.
@@ -172,6 +185,11 @@ So the pulled data, the download records and the creator maps have no git histor
 ### Instagram
 
 - **`items\`:** a folder holding `<shortcode>.json` and its media, numbered `<shortcode>_01` and up, is a complete post. A folder with a `.part` file, a gap in the numbering, or fewer files than gallery-dl's `count` is incomplete and waits.
+### Pinterest
+
+- **`items\`:** a folder holding `<pin_id>.json` and as many files as gallery-dl's `count` is a complete pin. A pin built from pages may hold text blocks and sound among them.
+- **An image refused at full size:** Pinterest answers 403 for some originals (2 of 75 pins tried on 2026-12-23) but serves the next size down, so `download` fetches that. Otherwise the pin would never be complete, and never get a page.
+
 Each platform has one gallery-dl config, in its package folder. The README, "Update", has how each update stops and what it prints.
  
 
@@ -181,7 +199,7 @@ Each platform has one gallery-dl config, in its package folder. The README, "Upd
 |---|---|---|
 | One page per post, with its text | `wiki/sources/X/<title>.md`, `wiki/sources/Instagram/<title>.md` | collection folders; a page stays there whatever its domain; written once |
 | Entities and concepts | shared: `wiki/entities/`, `wiki/concepts/`, or the folders of the page's first domain | see "Tags, entities, concepts, domains" |
-| The indexes | `Bases/X Bookmarks.base`, `Bases/Instagram Saves.base` | see "The Bases" |
+| The indexes | `Bases/X Bookmarks.base`, `Bases/Instagram Saves.base`, `Bases/Pinterest Saves.base` | see "The Bases" |
 
 Every page has the same shape:
 1. the title
@@ -199,6 +217,25 @@ The page is the raw copy: `<raw>` holds the JSON and media, and the vault holds 
   - **True to the text:** a page name keeps the text's own words and capitals. Only characters that file names can't hold are changed, so `What did I just watch?!` names a page `What did I just watch ! (<author>)`.
   - **The id** is a property, not an alias.
 - **When it's written:** once, by `build`. Pages already written are skipped, so hand edits survive.
+
+### Two ways a page is made
+
+| | X, Instagram | Pinterest, YouTube |
+|---|---|---|
+| **Order** | tags, then the page | the page, then tags |
+| **Page name** | Claude's English title | the post's own title, in its own language |
+| **Properties and body** | set in code, listed in `Schema.md` | set in `page.template.json`, which the user can replace |
+| **Marks a page still to tag** | there's no page yet | its `tagged` is empty |
+| **`description`** | Claude's | the first useful line of the post's text, or Claude's where that says nothing |
+
+#### A template makes the pages a script's work.
+Once the mapping from native fields to properties is written down, nothing about a page needs judgment except what it's about. So a page exists as soon as its post is downloaded, and Claude is used for tags alone.
+
+#### The template is in the Web Clipper's format, rendered by Knap.
+The format already has fallbacks, filters and property types, and one file covers the name, the properties and the body. Knap is the engine the Clipper itself uses. It is one more outside program, started once per run, like gallery-dl and ffmpeg.
+
+#### These pages share one set of property names.
+`source_platform` and `source_id` take the place of `source` and of `shortcode` or `tweet_id`, so one filter finds any post, and `source` is left for the file or page a note is made from. `cover` takes the place of `thumbnail`, and `banner` and `pinned` are new. X and Instagram pages keep their names until they move over.
 
 ### X: `wiki/sources/X/<title>.md`
 
@@ -327,6 +364,10 @@ Filtered to `wiki/sources/X/`. Its index line is `[[X Bookmarks.base|X bookmarks
 
 Filtered to `wiki/sources/Instagram/`.
 
+### Pinterest: `Bases/Pinterest Saves.base`
+
+Filtered to `source_platform: Pinterest`. Every view puts pinned pages first, "Needs tags" lists pages whose `tagged` is empty, and "By board" groups by `lists`.
+
 ## Config
 
 **JSON line endings:** every metadata post-processor sets `"newline": "\n"`. gallery-dl writes in text mode, so without it the JSON would get CRLF on Windows and LF elsewhere. With it, the JSON is LF on every OS, and a vault that keeps the JSON in git, normalized to LF, never sees a file change only by its line endings. The tool's own JSON writes are LF too.
@@ -360,16 +401,34 @@ Filtered to `wiki/sources/Instagram/`.
 - **Videos:** `"videos": "merged"`, Instagram's 720p file, so neither yt-dlp nor ffmpeg is needed to download.
 - **Media type and file count** come from the downloaded files, not from gallery-dl's labels ([Schema.md](assmedia/instagram/Schema.md)).
 
+### Pinterest
+
+`assmedia\pinterest\gallery-dl.conf`, read by `download`:
+- **The All Pins feed,** not each board's. Its pins have plain numeric ids and the day they were pinned. A board's feed, read without a login, gave long encoded ids and no date, so using both could download a pin twice.
+- **Video pins** come as streams, so gallery-dl hands them to yt-dlp, with the config's ffmpeg.
+
 ## YouTube
 
 | Feature | Starts from | Makes | Config | Entry |
 |---|---|---|---|---|
 | **YouTube notes** (now) | notes you made, each linking one video | nothing new: it adds the video to the note | `[youtube-notes]` | `youtube_notes.py` |
-| **A YouTube account** (later) | an account's saved videos, watch list or playlists | a page per video, as X and Instagram do | `[youtube]` | `assmedia.py youtube <command>` |
+| **A YouTube account** | the account's Watch Later, Liked or playlists | a page per video, as on Pinterest | `[youtube]` | `assmedia.py youtube <command>` |
 
-**The two features are kept apart because their lists come from different places.** With YouTube notes, the vault is the list: a note exists because you clipped or wrote it, and the tool only downloads the video it names and embeds a player. A YouTube account would be a platform like X and Instagram: the account's list is the source, and the tool would write each page itself, with its own schema, tagging and Base.
+**The two features are kept apart because their lists come from different places.** With YouTube notes, the vault is the list: a note exists because you clipped or wrote it, and the tool only downloads the video it names and embeds a player. A YouTube account is a platform like Pinterest: the account's lists are the source, and the tool writes each page itself. A video that has a clipped note gets no page of its own.
 
 **They share one download layer,** `assmedia\youtube\video.py`: the video id, the resolution rule, the yt-dlp command and the scrubbed info JSON. Both download into `<raw>\YouTube\items\<video_id>\`, so a video one feature pulled is never pulled again by the other. Everything that touches a note is in `notes.py`.
+
+#### Clipped notes can take the same properties as the account's pages.
+`convert` (`convert.py`) runs a clipped note through the YouTube page template and then puts back what the note says itself, line for line. After that a clipped video and a saved one differ only in who made the note. A video clipped after it already has an account page is reported and left alone, because merging the two could touch the user's own words.
+
+#### A page can sit in a folder named after its playlist, and its video never does.
+With `[youtube] folders` on, the pages are grouped in Obsidian the way the videos are on YouTube. The files under `<raw>` stay one folder per video id, because a video may be in several playlists, or have a clipped note too, and is downloaded once for all of them.
+
+#### An account's videos come in two passes, because a page needs only the metadata.
+The details of a video take a few seconds, and the video itself about 180 MB. So `download` reads every list and every video's details first, and the pages can be made and read while the videos are still coming.
+
+#### The lists' own record says when a video was saved.
+YouTube doesn't say when a video was added to a list. `lists\<list_id>.json` keeps the day each was first seen there, which becomes `saved`. The first run dates a whole list that day.
 
 **YouTube notes edits each note in place,** unless `[youtube-notes] pages` names a folder to move it into. In place, it adds only what's missing: the two properties, and a player when the note doesn't already play that video's file. So a rerun writes nothing, and a player that `relink` rewrote still counts. What it does to each note, and its options, are in the README's [YouTube notes](Vault/Tools/ASSMedia/README.md#youtube-notes-you-run-this).
 
@@ -395,7 +454,7 @@ Filtered to `wiki/sources/Instagram/`.
    - **Its mapping:** how those fields fill one shared page schema in Obsidian, a properties template that every platform's pages follow.
 
    Post-processing would then be one code path for all of them: `vocab`, `export`, tagging, `build` and the concepts steps. The mechanical pass and declined names, X-only now, would come to every platform with it. As a first step, the two `Schema.md` property tables share one shape (Property, Origin, From, Notes): the properties and their order already match apart from the post's id, and From is where the platforms differ.
-4. **More platforms:** each is a package beside `x\` and `instagram\`, with its own gallery-dl config and `Schema.md`. After item 3, those and its mapping are all a new platform needs. A YouTube account is the next one planned, kept apart from YouTube notes ([YouTube](#youtube)).
+4. **More platforms:** each is a package beside `pinterest\`, with its own download, scan, page template and `Schema.md`. The stages after that are shared.
 5. **A Social Media domain**, possibly with its own domain folder, is considered then.
 
 ## Docs and history
@@ -407,6 +466,7 @@ Each piece of the docs lives in one place, and the others link to it:
 | [README.md](Vault/Tools/ASSMedia/README.md) | what you get (the files on disk and the pages in the vault), commands, setup and run notes |
 | `Design.md` | what the tool does and why, the folder layout, what a page holds |
 | [X's](assmedia/x/Schema.md) and [Instagram's](assmedia/instagram/Schema.md) `Schema.md` | gallery-dl's native fields and the page properties |
+| [Pinterest's](assmedia/pinterest/Schema.md) and [YouTube's](assmedia/youtube/Schema.md) `Schema.md` | the native fields only; the page properties are in `page.template.json` |
 | [Tagging.md](Tagging.md) | tagging rules |
 | `logs\` | finished records, kept as written and not tracked |
 

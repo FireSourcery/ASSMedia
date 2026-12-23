@@ -17,7 +17,7 @@ from pathlib import Path
 
 from assmedia.core import fsread
 from assmedia.core.collection import collections_of
-from assmedia.core.concepts import LINK_FIELDS, _as_list, _pages_in, _save_pages, link_target, name_dirs
+from assmedia.core.concepts import LINK_FIELDS, _as_list, _pages_in, link_target, name_dirs, notes_of
 from assmedia.core.tags import domain_name, hub_names
 from assmedia.core.yamlfm import split
 
@@ -97,7 +97,7 @@ def load_history(xp) -> History:
     spelling: dict[str, str] = {}
     unmapped: Counter = Counter()
     for c in collections_of(core):
-        for _, meta in _save_pages(c.pages):
+        for _, meta in notes_of(c):
             for name in LINK_FIELDS:
                 for value in _as_list(meta.get(name)):
                     target = link_target(str(value))

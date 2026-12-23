@@ -2,6 +2,7 @@
 from datetime import date
 
 from assmedia.core.contact import has_contact, phone_like  # noqa: F401  (re-exported for the tests)
+from assmedia.core.creators import people_links
 from assmedia.core.escape import escape_caption, quote_block
 from assmedia.core.page import MAX_TITLE, MAX_TITLE_BYTES, ThumbRef, safe_title
 
@@ -41,13 +42,6 @@ def choose_title(post: Post, tags: Tags, taken: set[str]) -> str:
     if base.lower() in taken:
         base = f"{base} - {post.shortcode}"
     return base
-
-
-def _people(tags: Tags) -> list[str]:
-    names = list(tags.people)
-    if tags.creator_person and tags.creator_person.lower() not in {n.lower() for n in names}:
-        names.append(tags.creator_person)
-    return [f"[[{n}]]" for n in names]
 
 
 def video_players(post: Post, items_url: str) -> list[str]:
@@ -105,7 +99,7 @@ def render_page(post: Post, tags: Tags, *, title: str, saved: date,
         ("saved", saved),
         ("media", post.media),
         ("files", len(post.media_files)),
-        ("people", _people(tags)),
+        ("people", people_links(tags)),
         ("subjects", [f"[[{n}]]" for n in tags.subjects]),
         ("themes", [f"[[{n}]]" for n in tags.themes]),
         ("hashtags", [h.lstrip("#") for h in post.hashtags]),

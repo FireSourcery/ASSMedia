@@ -7,6 +7,7 @@ raw = "D:/ASSMedia/raw"        # what the tool pulls: <raw>/<Platform>/items, th
 vault = "D:/Vault"               # the Obsidian vault the pages go into
 state = "D:/ASSMedia/state"    # what it keeps for itself: <state>/<Platform>/_crawl, tagging, build
 ffmpeg = "D:/Tools/ffmpeg.exe"   # makes video thumbnails
+# knap = "C:/Tools/knap.cmd"     # writes the Pinterest and YouTube pages; leave out when it's on PATH
 
 [gallery-dl]
 cookies = "firefox"              # the browser you're signed in with: firefox, chrome, edge, ...
@@ -36,9 +37,20 @@ folders = true                   # a page whose first domain has <vault>/<Domain
 
 [x]
 own = ["your_x_username"]        # your own X usernames: never tagged as a creator
+# pages = "wiki/sources/X"       # any platform's pages folder can be set; the default is <[vault] sources>/<Platform>
 
 [instagram]
 saved = "your_instagram_username"   # whose Saved feed `update` downloads
+
+[pinterest]
+saved = "your_pinterest_username"   # whose pins `download` reads
+# template = "Templates/pinterest.json"   # your own page template; leave out for the one shipped with the tool
+
+[youtube]                        # an account's saved videos: the tool makes a page for each
+lists = ["playlists", "watch-later"]  # "playlists" is every playlist but Watch Later and Liked, which are
+                                 # "watch-later" and "liked"; a playlist's URL works too
+folders = false                  # true: a page goes in a subfolder named after its playlist
+# template = "Templates/youtube.json"
 
 # YouTube notes (youtube_notes.py): notes that link a YouTube video get the video downloaded and embedded.
 # Leave the section out and youtube_notes.py says it isn't set up. Folders are relative to the vault.

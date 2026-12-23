@@ -138,7 +138,8 @@ class ProcessTests(unittest.TestCase):
     def test_embeds_in_place_without_pages(self):
         self.assertEqual(self.process(), 0)
         props, body = split(self.note.read_text(encoding="utf-8"))
-        self.assertEqual((props["type"], props["video_id"]), ("source", "T2QZpy07j4s"))
+        self.assertEqual((props["type"], props["source_id"]), ("source", "T2QZpy07j4s"))
+        self.assertNotIn("video_id", props)
         self.assertIn((self.items / "T2QZpy07j4s.mp4").as_uri(), body)
         self.assertFalse(self.pages.exists())
         self.assertEqual(self.lines[-1], "done: embedded 1, moved 0, up to date 0, failed or skipped 0")
@@ -275,6 +276,42 @@ class EntryTests(unittest.TestCase):
 
     def test_runs_with_no_notes(self):
         self.assertEqual(self.run_entry('[youtube-notes]\nnotes = "YouTube"\n'), (0, ""))
+
+
+class MixedLineEndingTests(unittest.TestCase):
+    def test_the_player_stays_below_the_properties(self):
+        text = NOTE.replace("The description.\n", "The description.\r\nPasted from Windows.\r\n")
+        out = notes.embedded(text, "T2QZpy07j4s", Path("D:/m/T2QZpy07j4s.mp4"))
+        self.assertTrue(out.startswith("---\ntitle:"), out[:40])
+        self.assertLess(out.index("\n---\n"), out.index("<video"))
+        self.assertTrue(out.endswith("The description.\r\nPasted from Windows.\r\n"))
+
+
+class ConvertedNoteTests(unittest.TestCase):
+    """Notes in the save pages' frontmatter: `source_url` for the link and `source_id` for the video id."""
+
+    def find(self, text: str) -> list[notes.Note]:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "a.md").write_text(text, encoding="utf-8")
+            return notes.find_notes([Path(tmp)])
+
+    def test_finds_a_note_by_source_url(self):
+        url = "https://www.youtube.com/watch?v=T2QZpy07j4s"
+        found, = self.find(f'---\nsource_platform: "YouTube"\nsource_url: "{url}"\n---\n')
+        self.assertEqual((found.video.video_id, found.video.url), ("T2QZpy07j4s", url))
+
+    def test_source_still_counts_beside_another_source_url(self):
+        found, = self.find('---\nsource_url: "https://example.com"\nsource: "https://youtu.be/T2QZpy07j4s"\n---\n')
+        self.assertEqual(found.video.url, "https://youtu.be/T2QZpy07j4s")
+
+    def test_the_id_property_is_source_id_unless_there_is_one(self):
+        media = Path("D:/m/T2QZpy07j4s.mp4")
+        plain = notes.embedded(NOTE, "T2QZpy07j4s", media)
+        self.assertEqual((split(plain)[0].get("source_id"), "video_id" in split(plain)[0]), ("T2QZpy07j4s", False))
+        for key in ("video_id", "source_id"):
+            done = notes.embedded(NOTE.replace("created:", f'type: "source"\n{key}: "T2QZpy07j4s"\ncreated:'), "T2QZpy07j4s", media)
+            self.assertEqual(notes.embedded(done, "T2QZpy07j4s", media), done)
+            self.assertEqual([k for k in split(done)[0] if k.endswith("_id")], [key])
 
 
 if __name__ == "__main__":

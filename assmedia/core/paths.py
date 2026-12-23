@@ -1,11 +1,11 @@
 """The paths every platform's commands work from, the collections sharing the wiki, and the page indexes."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import fsread
-from .collection import Collection, collections_of, instagram, x
+from .collection import Collection, collections_of, instagram, pinterest, x, youtube
 from .concepts import collect_all, concept_index, name_dirs, vault_notes
 from .config import PLATFORMS, Config, dirs
 from .tags import canonicalize, validate_name
@@ -36,8 +36,9 @@ class Paths:
 
 
 def source_folder(cfg: Config, platform: str) -> str:
-    """A platform's pages folder, relative to the vault: <[vault] sources>/<Platform>."""
-    return f"{cfg.folders.sources}/{PLATFORMS[platform]}"
+    """A platform's pages folder, relative to the vault: its section's `pages`, else <[vault] sources>/<Platform>."""
+    section = getattr(cfg, platform)
+    return (section.pages if section else None) or f"{cfg.folders.sources}/{PLATFORMS[platform]}"
 
 
 def vault_layout(cfg: Config, platform: str) -> dict:
@@ -55,14 +56,26 @@ def vault_layout(cfg: Config, platform: str) -> dict:
 
 
 def collections(cfg: Config) -> tuple[Collection, ...]:
-    """Every platform's source pages, which share the wiki's entity and concept pages: Instagram, then X. A
-    platform with a config section brings its item JSON and creator map; one without, its pages alone."""
+    """Every platform's source pages, which share the wiki's entity and concept pages: Instagram, then X, then
+    Pinterest and YouTube. Instagram or X without a config section brings its pages alone, without its item JSON and
+    creator map; Pinterest or YouTube without one isn't there."""
     ig, xd = dirs(cfg, "instagram"), dirs(cfg, "x")
     ig_folder, x_folder = source_folder(cfg, "instagram"), source_folder(cfg, "x")
     ig_data = (ig.items, ig.tagging) if cfg.instagram is not None else (None, None)
     x_data = (xd.items, xd.tagging) if cfg.x is not None else (None, None)
-    return (instagram(cfg.in_vault(ig_folder), *ig_data, folder=ig_folder),
-            x(cfg.in_vault(x_folder), *x_data, folder=x_folder))
+    found = [instagram(cfg.in_vault(ig_folder), *ig_data, folder=ig_folder),
+             x(cfg.in_vault(x_folder), *x_data, folder=x_folder)]
+    if cfg.pinterest is not None:
+        d, folder = dirs(cfg, "pinterest"), source_folder(cfg, "pinterest")
+        pages = cfg.in_vault(folder)
+        found.append(replace(pinterest(pages, d.items, d.tagging, folder=folder), extra=(pages,)))  # its subfolders
+    if cfg.youtube is not None:
+        d, folder = dirs(cfg, "youtube"), source_folder(cfg, "youtube")
+        clipped = cfg.youtube_notes.notes if cfg.youtube_notes else ()
+        pages = cfg.in_vault(folder)
+        found.append(youtube(pages, d.items, d.tagging, folder=folder,
+                             extra=(pages, *(cfg.in_vault(n) for n in clipped))))
+    return tuple(found)
 
 
 def write_new(path: Path, text: str) -> None:
@@ -72,11 +85,11 @@ def write_new(path: Path, text: str) -> None:
         fp.write(text)
 
 
-def page_index(pages: Path, id_property: str = "shortcode") -> dict[str, Path]:
-    """Post id (the page's `id_property`) -> its page."""
+def page_index(pages: Path, id_property: str = "shortcode", recursive: bool = False) -> dict[str, Path]:
+    """Post id (the page's `id_property`) -> its page, in the subfolders too when `recursive`."""
     index = {}
     if pages.exists():
-        mds = list(pages.glob("*.md"))
+        mds = list(pages.rglob("*.md") if recursive else pages.glob("*.md"))
         for md, text in zip(mds, fsread.read_all(mds)):
             code = split(text)[0].get(id_property)
             if code:

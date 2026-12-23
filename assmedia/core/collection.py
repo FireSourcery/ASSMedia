@@ -1,11 +1,11 @@
-"""Collections of source pages that share the wiki's entity and concept pages: Instagram saves, X bookmarks."""
+"""Collections of source pages that share the wiki's entity and concept pages: one per platform."""
 from dataclasses import dataclass
 from pathlib import Path
 
 
 @dataclass(frozen=True)
 class Collection:
-    name: str           # "Instagram" | "X"
+    name: str           # "Instagram" | "X" | "Pinterest" | "YouTube"
     pages: Path         # folder of this collection's source pages
     folder: str         # vault-relative folder, for the Base filter in embedded lists
     heading: str        # heading of the embedded list on entity and concept pages
@@ -15,6 +15,10 @@ class Collection:
     caption_field: str  # JSON field with the post's text
     creators: Path | None  # this platform's username -> person mapping; None when there's none to read
     profile_url: str    # format string for a creator's profile
+    item_file: str = "{}.json"         # the item JSON's name, from the post id
+    image_property: str = "thumbnail"  # the page property its cards show
+    platform: str | None = None        # the pages' `source_platform`, which finds them; None: found by `folder`
+    extra: tuple[Path, ...] = ()       # more folders holding this platform's notes, read with their subfolders
 
 
 def instagram(pages: Path, items: Path | None = None, tagging: Path | None = None,
@@ -34,6 +38,25 @@ def x(pages: Path, items: Path | None = None, tagging: Path | None = None,
                       view_name="Bookmarks", id_property="tweet_id", items=items, caption_field="content",
                       creators=tagging / "creator-people.json" if tagging else None,
                       profile_url="https://x.com/{}")
+
+
+def pinterest(pages: Path, items: Path | None = None, tagging: Path | None = None,
+              folder: str = "wiki/sources/Pinterest") -> Collection:
+    """Pinterest pins, from an account's All Pins feed."""
+    return Collection(name="Pinterest", pages=pages, folder=folder, heading="## Pinterest saves", view_name="Saves",
+                      id_property="source_id", items=items, caption_field="description",
+                      creators=tagging / "creator-people.json" if tagging else None,
+                      profile_url="https://www.pinterest.com/{}/", image_property="cover", platform="Pinterest")
+
+
+def youtube(pages: Path, items: Path | None = None, tagging: Path | None = None,
+            folder: str = "wiki/sources/YouTube", extra: tuple[Path, ...] = ()) -> Collection:
+    """An account's saved YouTube videos, and in `extra` the clipped notes converted to the same frontmatter."""
+    return Collection(name="YouTube", pages=pages, folder=folder, heading="## YouTube saves", view_name="Saves",
+                      id_property="source_id", items=items, caption_field="description",
+                      creators=tagging / "creator-people.json" if tagging else None,
+                      profile_url="https://www.youtube.com/{}", item_file="{}.info.json", image_property="cover",
+                      platform="YouTube", extra=extra)
 
 
 def collections_of(p) -> tuple[Collection, ...]:
