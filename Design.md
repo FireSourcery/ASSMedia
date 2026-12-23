@@ -455,7 +455,8 @@ YouTube doesn't say when a video was added to a list. `lists\<list_id>.json` kee
 
    Post-processing would then be one code path for all of them: `vocab`, `export`, tagging, `build` and the concepts steps. The mechanical pass and declined names, X-only now, would come to every platform with it. As a first step, the two `Schema.md` property tables share one shape (Property, Origin, From, Notes): the properties and their order already match apart from the post's id, and From is where the platforms differ.
 4. **More platforms:** each is a package beside `pinterest\`, with its own download, scan, page template and `Schema.md`. The stages after that are shared.
-5. **A Social Media domain**, possibly with its own domain folder, is considered then.
+5. **Clipped YouTube notes beside the account's pages:** `convert` could also file a note in `[youtube] pages`, with its pictures and the links to them. For now it leaves every note where it is.
+6. **A Social Media domain**, possibly with its own domain folder, is considered then.
 
 ## Docs and history
 

@@ -201,7 +201,7 @@ class TemplateTests(Case):
         self.listed("WL", "Watch later", A, day=date(2026, 12, 5))
         self.listed("LL", "Liked videos", A)
         self.video(A, ".jpg", ".mp4")
-        self.assertEqual(self.build()[1], {"Drive Co – Night Drive Part 1": PAGE.format(raw=self.items.parent.as_uri())})
+        self.assertEqual(self.build()[1], {"Drive Co - Night Drive Part 1": PAGE.format(raw=self.items.parent.as_uri())})
 
     @unittest.skipUnless(KNAP, "Knap isn't installed")
     def test_a_page_before_its_video_and_after(self):
@@ -212,7 +212,7 @@ class TemplateTests(Case):
         self.video(A, ".mp4")
         counts, pages = self.build()
         self.assertEqual((counts["created"], counts["updated"]), (0, 1))
-        self.assertLess(pages["Drive Co – Night Drive Part 1"].index("<video"), pages["Drive Co – Night Drive Part 1"].index(EMBED))
+        self.assertLess(pages["Drive Co - Night Drive Part 1"].index("<video"), pages["Drive Co - Night Drive Part 1"].index(EMBED))
 
     @unittest.skipUnless(KNAP, "Knap isn't installed")
     def test_a_clipped_video_gets_no_page(self):
