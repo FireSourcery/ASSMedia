@@ -1,7 +1,7 @@
 {
 	"schemaVersion": "0.1.0",
 	"name": "YouTube",
-	"noteNameFormat": "{{channel}} - {{title}}",
+	"noteNameFormat": "{{channel}} – {{title}}",
 	"properties": [
 		{"name": "type", "value": "source", "type": "text"},
 		{"name": "source_platform", "value": "YouTube", "type": "text"},
