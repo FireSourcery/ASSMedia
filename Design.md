@@ -33,7 +33,7 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
 - **Transcription:** no OCR, speech-to-text or image analysis. What a post is about comes only from text: its caption or tweet, a thread, a quoted tweet, an X Article, hashtags and the creator. A post with no text goes to "Needs tags", and I fill it in by hand.
 - **Media inside the vault, phone sync:** videos and images stay under `<raw>`. Moving them later only changes the pages' media links, which `assmedia.py relink` rewrites.
 - **Routine "is it still online" checks:** see `online` in the schemas.
-- **New properties on X and Instagram pages:** their `Schema.md` records the mapping as it is. The properties the [templated platforms](#two-ways-a-page-is-made) added are a later step for them.
+- **New properties on X and Instagram pages:** their `Schema.md` records the mapping as it is. The properties the [templated platforms](#two-ways-a-page-is-made) added are a later step for them; until then, `scripts\migrate_frontmatter.py` gives them to the pages once they're made.
 - **Linked web pages:** links in posts stay links. They aren't fetched.
 - **Edits on the platform:** once a post's page is written, later edits aren't picked up.
 
@@ -98,7 +98,8 @@ So each saved post becomes one page in the vault's wiki, recording what it's abo
     instagram\                         Instagram's code, gallery-dl config and Schema.md
     pinterest\                         Pinterest's code, gallery-dl config, page template and Schema.md
     youtube\                           video.py: one video's download, for every YouTube feature; notes.py: YouTube notes; download.py, saves.py: an account's videos; page template and Schema.md
-  tests\                               core\, x\, instagram\, pinterest\, youtube\, and instance\ for your own config
+  scripts\                             utilities run on their own, which no command uses
+  tests\                               core\, x\, instagram\, pinterest\, youtube\, scripts\, and instance\ for your own config
   logs\                                finished records (not tracked)
 
 <state>\                          what the tool keeps for itself ([paths] state; not tracked)
@@ -168,7 +169,7 @@ The tool reads `assmedia.toml` beside `assmedia.py`, or the file `--config <path
 
 | Tracked | Not tracked (`.gitignore`) |
 |---|---|
-| `assmedia\`, `tests\`, `assmedia.py`, `youtube_notes.py` | `raw\`, `state\`, `logs\` |
+| `assmedia\`, `scripts\`, `tests\`, `assmedia.py`, `youtube_notes.py` | `raw\`, `state\`, `logs\` |
 | the docs and `assmedia.example.toml` | `assmedia.toml` |
 | `.gitignore` | `__pycache__\`, `.superpowers\` |
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import fsread
-from .collection import Collection, collections_of
+from .collection import Collection, collections_of, page_id
 from .escape import escape_caption
 from .contact import has_contact
 from .tags import canonical_domains, check_types, domain_name, hub_names, validate_name
@@ -253,7 +253,7 @@ def _captions(pairs: list[tuple[Collection, dict]]) -> list[str]:
     collection is known only from the vault and has no item JSON to quote."""
     paths = []
     for c, meta in pairs:
-        code = meta.get(c.id_property)
+        code = page_id(meta, c.id_property)
         paths.append(c.items / str(code) / c.item_file.format(code) if code and c.items is not None else None)
     wanted = list(dict.fromkeys(p for p in paths if p is not None))
     texts = dict(zip(wanted, fsread.read_texts(wanted)))

@@ -21,6 +21,12 @@ class Collection:
     extra: tuple[Path, ...] = ()       # more folders holding this platform's notes, read with their subfolders
 
 
+def page_id(meta: dict, id_property: str):
+    """The id of a page's post: its platform's own property, or `source_id` once the page is migrated
+    (scripts/migrate_frontmatter.py)."""
+    return meta.get(id_property) or meta.get("source_id")
+
+
 def instagram(pages: Path, items: Path | None = None, tagging: Path | None = None,
               folder: str = "wiki/sources/Instagram") -> Collection:
     """Instagram saves. Without `items` and `tagging` (no [instagram] section), known from the vault alone."""

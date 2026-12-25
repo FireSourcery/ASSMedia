@@ -2,7 +2,7 @@
 
 Your X bookmarks, Instagram saves, Pinterest pins and saved YouTube videos, downloaded to your own disk and filed as pages in your Obsidian vault: the posts you kept, without the feed.  
 
-- **Design:** [Design.md](Design.md): why it works this way, [the tool](Design.md#tool-layout), [its downloads](Design.md#media-downloads), and [what a page holds](Design.md#the-pages)
+- **Design:** [Design.md](Vault/Tools/ASSMedia/Design.md): why it works this way, [the tool](Vault/Tools/ASSMedia/Design.md#tool-layout), [its downloads](Vault/Tools/ASSMedia/Design.md#media-downloads), and [what a page holds](Vault/Tools/ASSMedia/Design.md#the-pages)
 - **Tagging rules:** [Tagging.md](Tagging.md)
 - **A new machine or another user:** [Setup](#setup)
 
@@ -40,7 +40,7 @@ The media and gallery-dl's JSON go under the folder you set as `[paths] raw` in 
 - **The media** is what the platform serves: X's original-size images and best video, Instagram's 720p video, and Pinterest's original-size images. Pinterest refuses the original of a few images; those come 736 pixels wide.
 - **The JSON** is all of gallery-dl's metadata for the post, kept whole, so a field that isn't on the page now can still be used later.
 - **Nothing is edited or removed** once it's downloaded. Unsaving a post on the platform doesn't delete its files or its page.
-- **What the tool keeps for itself,** its download records, logs, creator maps and batch files, goes under `[paths] state` ([Tool layout](Design.md#tool-layout)).
+- **What the tool keeps for itself,** its download records, logs, creator maps and batch files, goes under `[paths] state` ([Tool layout](Vault/Tools/ASSMedia/Design.md#tool-layout)).
 
 Neither folder is tracked by git.
 
@@ -60,9 +60,9 @@ Each post gets one page, in `<vault>\wiki\sources\X\` or `<vault>\wiki\sources\I
 
 ### The pages
 
-How titles are chosen, and how the text and media are laid out, is in [The pages](Design.md#the-pages).
-- **Shared pages,** with `[wiki]` on: a person, subject or theme that 2 or more posts link to can get a page of its own, shared by every platform. With `[wiki] lists` on, it shows every post that links to it as a gallery of cards ([Tags, entities, concepts, domains](Design.md#tags-entities-concepts-domains)). This and the other vault integrations are optional ([Setup](#setup)).
-- **An index per platform:** an Obsidian Base, `Bases\X Bookmarks.base` or `Bases\Instagram Saves.base`. The tool doesn't create these two files; [The Bases](Design.md#the-bases) lists their views.
+How titles are chosen, and how the text and media are laid out, is in [The pages](Vault/Tools/ASSMedia/Design.md#the-pages).
+- **Shared pages,** with `[wiki]` on: a person, subject or theme that 2 or more posts link to can get a page of its own, shared by every platform. With `[wiki] lists` on, it shows every post that links to it as a gallery of cards ([Tags, entities, concepts, domains](Vault/Tools/ASSMedia/Design.md#tags-entities-concepts-domains)). This and the other vault integrations are optional ([Setup](#setup)).
+- **An index per platform:** an Obsidian Base, `Bases\X Bookmarks.base` or `Bases\Instagram Saves.base`. The tool doesn't create these two files; [The Bases](Vault/Tools/ASSMedia/Design.md#the-bases) lists their views.
 - **Descriptions:** each new shared page gets its one-line sentence as a `description` property, which the vault's Bases list.
 
 **Pages are written once.** Later edits on the platform aren't picked up, and a page that exists is skipped, so your own edits stay.
@@ -127,7 +127,7 @@ py -I <project>\assmedia.py instagram update
 It runs two steps in a row, and prints a line after each:
 1. **Download new saves** from the Saved feed of the account in `[instagram] saved`.
    - **How it stops:** gallery-dl reads Saved newest first, and stops after 5 media files in a row that `<state>\Instagram\_crawl\gallery-dl-archive.sqlite3` already has. Don't delete that file; it's what keeps updates incremental.
-2. **Report:** `done: new N, incomplete N`, naming the incomplete folders. What makes a folder incomplete is in [Design.md](Design.md#media-downloads), "Media downloads"; the next update usually finishes it.
+2. **Report:** `done: new N, incomplete N`, naming the incomplete folders. What makes a folder incomplete is in [Design.md](Vault/Tools/ASSMedia/Design.md#media-downloads), "Media downloads"; the next update usually finishes it.
 
 **Notes:**
 - **Without `[instagram] saved`,** `update` refuses and says so.
@@ -327,7 +327,7 @@ py -I <project>\youtube_notes.py --dry-run
 py -I <project>\youtube_notes.py
 ```
 
-**The notes come first:** you made them, and the script only adds the video. The videos in your account's lists are the other feature, `assmedia.py youtube`, where the tool makes the pages itself ([Design.md](Design.md#youtube)).
+**The notes come first:** you made them, and the script only adds the video. The videos in your account's lists are the other feature, `assmedia.py youtube`, where the tool makes the pages itself ([Design.md](Vault/Tools/ASSMedia/Design.md#youtube)).
 
 It takes every note in each `[youtube-notes] notes` folder, or in any of its subfolders, whose `source_url` or `source` is a single YouTube video. Hidden folders such as `.trash` are left out, and a note two overlapping folders both hold is taken once. The run names each note by its path in the vault. For each one, it:
 1. **Downloads it** with yt-dlp into `<raw>\YouTube\items\<video_id>\`, as `<video_id>.mp4` and `<video_id>.info.json`.
@@ -394,9 +394,34 @@ py -I <project>\assmedia.py youtube convert [--only <video id or note name>]
 - YouTube's HLS and DASH listings of one resolution are the same encode.
 - So the rule keeps 4K for short cinematics, where detail is the point, and caps long music mixes, whose picture is background: that one mix is 14.2 GiB at 4K and 1.7 GiB at 1080p.
 
+## Migrating X and Instagram pages
+
+`scripts\migrate_frontmatter.py` gives X and Instagram pages the properties Pinterest and YouTube pages have. It's a utility on its own: no `assmedia.py` command runs it, and `build` still writes the first properties, so run it again after a batch.
+
+```
+py -I <project>\scripts\migrate_frontmatter.py <x|instagram> --dry-run
+py -I <project>\scripts\migrate_frontmatter.py <x|instagram> [--only <post id or page name>]
+```
+
+| First property | Becomes |
+|---|---|
+| `source` | `source_platform` |
+| `tweet_id`, `shortcode` | `source_id` |
+| `thumbnail` | `cover` |
+| the page's heading, without its author | `title` |
+| `created` | `created` and `tagged`, because a page was only built once it was tagged |
+
+- **Also added:** an empty `lists`, and `pinned: false`. There's no `banner`.
+- **Every other property** keeps its lines as they were written. The body isn't touched.
+- **The page as it was** is kept under `<state>\<Platform>\migrate-backup\<day>\`.
+- **Skipped and named:** a page with a property the tool can't read safely, such as a comment.
+- **`--dry-run`** counts the pages. With `--only`, it prints that page's new properties.
+- **After a large run,** Obsidian can miss some of the changes while it's open. Restart it if its Bases still show old properties.
+- **X's and Instagram's own commands know a migrated page** by its `source_id`, so its post isn't taken for a new one. The lists `[wiki] lists` embeds still show `thumbnail`, so a migrated page's card there has no picture.
+
 ## Setup
 
-Once per machine or user. Why the tool and the instance are kept apart is in [Design.md](Design.md#tool-and-instance).
+Once per machine or user. Why the tool and the instance are kept apart is in [Design.md](Vault/Tools/ASSMedia/Design.md#tool-and-instance).
 
 1. **Install Python 3.11 or later** (3.14 is the tested version), **gallery-dl** (`py -m pip install gallery-dl`; 1.32.19 is the tested version) and **ffmpeg**, for video thumbnails. For YouTube and Pinterest's video pins, also **yt-dlp** (`py -m pip install yt-dlp`; 2026.10.26 is the tested version). For Pinterest and YouTube pages, also **Knap** (`npm install -g knap`; 0.6.0 is the tested version, and it needs Node 20 or later), which renders the page templates. The tool itself uses only Python's standard library. It starts gallery-dl as a separate process, so gallery-dl can sit in your user site-packages.
 2. **Copy `assmedia.example.toml` to `assmedia.toml`,** beside `assmedia.py`, and fill it in:

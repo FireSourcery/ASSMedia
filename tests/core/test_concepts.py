@@ -155,6 +155,12 @@ class PlanTests(ConceptTestCase):
         self.assertEqual({s["page"]: s["caption"] for s in ann["saves"]}, {"Save A": "first", "Save B": ""})
         self.assertEqual([len(c) for c in calls if any(p.suffix == ".json" for p in c)], [2])
 
+    def test_plan_quotes_a_migrated_page_by_its_source_id(self):
+        for title, sc in (("One", "S1"), ("Two", "S2")):
+            page = self.save(title, sc, people=["Pat"])
+            page.write_text(page.read_text(encoding="utf-8").replace("shortcode:", "source_id:"), encoding="utf-8")
+        self.assertEqual([s["caption"] for s in self.plan()["new"][0]["saves"]], ["cap", "cap"])
+
     def test_plan_threshold(self):
         self.save("One", "S1", people=["Twice"], themes=["Once"])
         self.save("Two", "S2", people=["Twice"])

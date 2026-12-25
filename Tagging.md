@@ -1,6 +1,6 @@
 # Tagging rules
 
-How the tagger, Claude, tags a batch of saved posts. The spec is [Design.md](Design.md), sections "The pages" and "Tags, entities, concepts, domains". The commands are in the [README](Vault/Tools/ASSMedia/README.md), "Process". The rules are the same on every platform, and a `### X` or `### Instagram` part says where a platform differs.
+How the tagger, Claude, tags a batch of saved posts. The spec is [Design.md](Vault/Tools/ASSMedia/Design.md), sections "The pages" and "Tags, entities, concepts, domains". The commands are in the [README](Vault/Tools/ASSMedia/README.md), "Process". The rules are the same on every platform, and a `### X` or `### Instagram` part says where a platform differs.
 
 ## Input and output
 

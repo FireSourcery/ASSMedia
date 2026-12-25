@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import fsread
-from .collection import Collection, collections_of, instagram, pinterest, x, youtube
+from .collection import Collection, collections_of, instagram, page_id, pinterest, x, youtube
 from .concepts import collect_all, concept_index, name_dirs, vault_notes
 from .config import PLATFORMS, Config, dirs
 from .tags import canonicalize, validate_name
@@ -86,12 +86,12 @@ def write_new(path: Path, text: str) -> None:
 
 
 def page_index(pages: Path, id_property: str = "shortcode", recursive: bool = False) -> dict[str, Path]:
-    """Post id (the page's `id_property`) -> its page, in the subfolders too when `recursive`."""
+    """Post id (the page's `id_property`, or `source_id`) -> its page, in the subfolders too when `recursive`."""
     index = {}
     if pages.exists():
         mds = list(pages.rglob("*.md") if recursive else pages.glob("*.md"))
         for md, text in zip(mds, fsread.read_all(mds)):
-            code = split(text)[0].get(id_property)
+            code = page_id(split(text)[0], id_property)
             if code:
                 index[str(code)] = md
     return index

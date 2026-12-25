@@ -48,6 +48,13 @@ class PageIndexTests(unittest.TestCase):
             self.assertEqual(list(page_index(pages, "tweet_id")), ["2120094207604035595"])
             self.assertEqual(list(page_index(pages)), ["DfaayoJABa9"])
 
+    def test_page_index_finds_a_migrated_page_by_its_source_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pages = Path(tmp)
+            write_note(pages, "First properties", {"tweet_id": "1"})
+            write_note(pages, "Migrated", {"source_platform": "X", "source_id": "2"})
+            self.assertEqual(sorted(page_index(pages, "tweet_id")), ["1", "2"])
+
 
 if __name__ == "__main__":
     unittest.main()
