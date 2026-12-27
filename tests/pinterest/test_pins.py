@@ -75,12 +75,15 @@ class ScanTests(unittest.TestCase):
         saves, incomplete = scan(self.cfg)
         self.assertEqual(([s.id for s in saves], incomplete), (["2"], []))
 
-    def test_secret_and_named_boards_get_a_folder(self):
+    def test_every_board_gets_a_folder(self):
+        """Public or secret, named in the config or not."""
         cfg = replace(self.cfg, pinterest=PinterestSettings("me", boards=("named-board",)))
         for pin_id, name, url, privacy in (("1", "Public", "/me/public/", "public"), ("2", "Named Board", "/me/named-board/", "public"),
                                            ("3", "My Secret", "/me/my-secret/", "secret"), ("4", "Unsure", None, None)):
             make_pin(self.items, pin_id, board={"name": name, "url": url, "privacy": privacy})
-        self.assertEqual({s.id: s.folder for s in scan(cfg)[0]}, {"1": "", "2": "Named Board", "3": "My Secret", "4": "Unsure"})
+        make_pin(self.items, "5", board=None)
+        self.assertEqual({s.id: s.folder for s in scan(cfg)[0]},
+                         {"1": "Public", "2": "Named Board", "3": "My Secret", "4": "Unsure", "5": ""})
 
     def test_private_pins(self):
         """Anything not known to be public counts, a pin that's still incomplete too."""

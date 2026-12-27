@@ -73,11 +73,19 @@ class PageTests(unittest.TestCase):
         p = save_paths(self.cfg, "pinterest")
         with mock.patch("assmedia.core.saves.make_thumb_file", fake_thumb):
             cmd_pages(p, scan(self.cfg)[0], load_template(PLATFORM.template), KNAP, date(2026, 12, 23), noted={}, out=lambda _: None)
-        return {md.stem: md.read_text(encoding="utf-8") for md in p.pages.glob("*.md")}
+        return {md.stem: md.read_text(encoding="utf-8") for md in p.pages.rglob("*.md")}
 
     def test_the_whole_page(self):
         make_pin(self.items, "111")
         self.assertEqual(self.build(), {"Night Lamp (lampco)": PAGE.format(raw=self.items.parent.as_uri())})
+
+    def test_a_page_goes_in_its_boards_folder(self):
+        make_pin(self.items, "111")
+        make_pin(self.items, "222", title="Loose", board=None)
+        self.build()
+        pages = save_paths(self.cfg, "pinterest").pages
+        self.assertEqual(sorted(md.relative_to(pages).as_posix() for md in pages.rglob("*.md")),
+                         ["Gifts, for him/Night Lamp (lampco).md", "Loose (lampco).md"])
 
     def test_a_pin_of_my_own_names_no_author(self):
         """Pinterest gives the account itself as the creator of a pin it made from a web page."""

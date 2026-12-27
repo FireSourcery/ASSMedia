@@ -262,6 +262,7 @@ py -I <project>\assmedia.py <platform> tag-apply <state>\<Platform>\build\tags\<
 - **A video you have clipped already** gets no second page. `pages` counts it under `noted`.
 - **Private pins stay out of `tag-export`,** so their text doesn't go to Claude: every pin not known to be on a public board. It says how many it left out, and `--private` includes them.
 - **What `tag-apply` changes:** only empty properties, and a `description` that is still the script's own line. What you set by hand stays.
+- **A pin's page goes in a subfolder named after its board,** public or secret. A pin with no board goes in the pages folder itself, and a page written before stays where it is.
 - **A page may move** into a subfolder of its pages folder and still count as its post's page. Outside that folder it isn't found, and the post gets a new one.
 - **A page with a property the tool can't read safely,** such as a nested one, is named and left as it is.
 - **A misspelled field in the template** stops `pages`, which names it. `--allow-unknown` goes on anyway.
@@ -455,7 +456,7 @@ Once per machine or user. Why the tool and the instance are kept apart is in [De
      - `saved`: whose Saved feed `update` downloads. Without it, `update` refuses.
    - **`[pinterest]`:**
      - `saved`: whose pins `download` reads. Without it, `download` refuses.
-     - `boards`, optional: your secret boards to download too, each by the name in its address, such as `travel-ideas` in `pinterest.com/<you>/travel-ideas/`. Their pages go in a subfolder with the board's name.
+     - `boards`, optional: your secret boards to download too, each by the name in its address, such as `travel-ideas` in `pinterest.com/<you>/travel-ideas/`.
      - `template`, optional: your own page template in the vault ([Page templates](#page-templates)).
    - **`[youtube]`:**
      - `lists`, required: `playlists` (every playlist but the next two), `watch-later`, `liked`, or the URL of a playlist.

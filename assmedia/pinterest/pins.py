@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 from datetime import date
 from pathlib import Path
-from urllib.parse import unquote
 
 from assmedia.core import fsread
 from assmedia.core.config import Config, dirs
@@ -21,13 +20,11 @@ def _is_public(pin: dict) -> bool:
     return (pin.get("board") or {}).get("privacy") == "public"
 
 
-def _save(folder: Path, names: list[str], pin: dict, blocks: list[str], own_folder: tuple[str, ...]) -> Save:
-    """`own_folder`: the boards, by the name in their address, whose pages get a folder. A private board's always do."""
+def _save(folder: Path, names: list[str], pin: dict, blocks: list[str]) -> Save:
+    """Its page goes in a folder named after its board, public or secret."""
     files = tuple(folder / n for n in names if Path(n).suffix.lower() in IMAGE_EXTS + VIDEO_EXTS)
     board = _text((pin.get("board") or {}).get("name"))
-    address = unquote(_text((pin.get("board") or {}).get("url"))).strip("/").rpartition("/")[2]
-    apart = not _is_public(pin) or address in own_folder
-    return Save(id=folder.name, folder=board if apart else "", native=pin, title=_text(pin.get("title")) or _text(pin.get("grid_title")),
+    return Save(id=folder.name, folder=board, native=pin, title=_text(pin.get("title")) or _text(pin.get("grid_title")),
                 text="\n\n".join(t for t in (_text(pin.get("description")), *blocks) if t), files=files,
                 lists=(board,) if board else (), first_seen=date.fromtimestamp(folder.stat().st_ctime),
                 page_text=_text((pin.get("rich_summary") or {}).get("display_description")),
@@ -59,7 +56,7 @@ def scan(cfg: Config) -> tuple[list[Save], list[str]]:
         except (OSError, ValueError):
             incomplete.append(folder.name)
             continue
-        saves.append(_save(folder, media, pin, blocks, cfg.pinterest.boards if cfg.pinterest else ()))
+        saves.append(_save(folder, media, pin, blocks))
     saves.sort(key=lambda s: (s.first_seen, s.id))
     return saves, incomplete
 
